@@ -90,13 +90,17 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
   const gateways = useQuery({ queryKey: ["order-gateways"], queryFn: ordersApi.checkoutGateways });
   const options =
     offer.data?.billing_options.filter(
-      (item) => item.type === "one_time" && item.is_active !== false,
+      (item) => item.is_active !== false && (item.type === "one_time" ||
+        (checkoutSource === "new" && item.type === "recurring" && item.cycle === "monthly" &&
+          (item.billing_method === "credit_card" || item.billing_method === "pix"))),
     ) ?? [];
   const option = options.find((item) => String(item.id) === optionId);
   const recurringStartMonth = gateway === "stripe"
     ? offer.data?.stripe_recurring_start_month : offer.data?.recurring_start_month;
-  const monthlyOption = recurringStartMonth && gateways.data?.includes(gateway)
-    ? offer.data?.billing_options.find((item) => item.type === "recurring" && item.is_active !== false
+  const subscription = option?.type === "recurring";
+  const pixSubscription = subscription && option.billing_method === "pix";
+  const monthlyOption = option?.type === "one_time" && recurringStartMonth && gateways.data?.includes(gateway)
+    ? offer.data?.billing_options.find((item) => item.type === "recurring" && item.cycle === "monthly" && item.is_active !== false
         && item.billing_method === "credit_card")
     : undefined;
   const original = Number(option?.price ?? 0);
@@ -104,7 +108,8 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
   const valid = Boolean(
     user &&
     option &&
-    gateway &&
+    gateways.data?.includes(gateway) &&
+    (!pixSubscription || gateway === "abacatepay") &&
     (!includeMonthly || monthlyOption) &&
     finalAmount > 0 &&
     finalAmount <= original &&
@@ -172,11 +177,16 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
               <>O link foi associado e conciliado com o AbacatePay.</>
             ) : (
               <>
-                Aguardando pagamento de {money(finalAmount)} via{" "}
+                Aguardando {subscription ? "a primeira mensalidade" : "o pagamento"} de {money(finalAmount)} via{" "}
                 {gateway === "stripe" ? "Stripe" : "AbacatePay"}. Compartilhe o link com o aluno.
               </>
             )}
           </p>
+          {subscription && checkoutSource === "new" && (
+            <p className="text-sm text-muted-foreground">
+              A assinatura será ativada após a confirmação da primeira mensalidade.
+            </p>
+          )}
           <Input
             aria-label="Link de pagamento"
             readOnly
@@ -257,6 +267,8 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
                     onChange={() => {
                       setCheckoutSource("external");
                       setGateway("abacatepay");
+                      if (subscription) setOptionId("");
+                      setIncludeMonthly(false);
                     }}
                     className="mt-1"
                   />
@@ -310,6 +322,7 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
                 onChange={(event) => {
                   setOfferId(event.target.value);
                   setOptionId("");
+                  setIncludeMonthly(false);
                   setDiscounted(false);
                   setAmount("");
                 }}
@@ -343,6 +356,10 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
                 value={optionId}
                 onChange={(event) => {
                   setOptionId(event.target.value);
+                  const selected = options.find((item) => String(item.id) === event.target.value);
+                  if (selected?.type === "recurring" && selected.billing_method === "pix") {
+                    setGateway(gateways.data?.includes("abacatepay") ? "abacatepay" : "");
+                  }
                   setIncludeMonthly(false);
                   setDiscounted(false);
                   setAmount("");
@@ -351,7 +368,9 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
                 <option value="">Selecione a forma de pagamento</option>
                 {options.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {paymentMethodLabel(item.code)} · {money(Number(item.price))}
+                    {item.type === "recurring"
+                      ? `Assinatura mensal · ${item.billing_method === "pix" ? "Pix automático" : "Cartão de crédito"}`
+                      : paymentMethodLabel(item.code)} · {money(Number(item.price))}{item.type === "recurring" ? "/mês" : ""}
                   </option>
                 ))}
               </select>
@@ -369,11 +388,11 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
                   ? gateway === "stripe" && option?.billing_method === "credit_card"
                     ? `Um checkout cobra a entrada e salva o cartão para 11 mensalidades a partir de ${recurringStartMonth?.split("-").reverse().join("/")}.`
                     : `A entrada é paga agora. Depois, o aluno autoriza o cartão em outro checkout para 11 mensalidades a partir de ${recurringStartMonth?.split("-").reverse().join("/")}.${gateway === "abacatepay" ? " O prazo é limitado a 90 dias." : ""}`
-                  : "Cobrança única, sem renovação automática."}
+                  : subscription ? "Cobrança recorrente mensal." : "Cobrança única, sem renovação automática."}
               </p>
               {offer.data && !options.length && (
                 <p className="text-sm text-destructive">
-                  Esta oferta não possui forma de pagamento ativa de cobrança única.
+                  Esta oferta não possui forma de pagamento ativa para este tipo de link.
                 </p>
               )}
               {offer.data && !offer.data.is_active && (
@@ -409,7 +428,7 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
               <p className="text-sm">
                 Original: {money(original)} · Desconto: {money(Math.max(0, original - finalAmount))}
               </p>
-              <p className="font-semibold">Total a pagar: {money(finalAmount)}</p>
+              <p className="font-semibold">{subscription ? "Valor mensal" : "Total a pagar"}: {money(finalAmount)}{subscription ? "/mês" : ""}</p>
             </div>
             <div className="space-y-2">
               <label htmlFor="user-search" className="text-sm font-medium">
@@ -481,16 +500,20 @@ export function CreateOrderDialog({ onClose }: { onClose: () => void }) {
                 required
                 className={selectClass}
                 value={gateway}
-                onChange={(event) => setGateway(event.target.value)}
+                onChange={(event) => {
+                  setGateway(event.target.value);
+                  setIncludeMonthly(false);
+                }}
                 disabled={checkoutSource === "external"}
               >
                 <option value="">Selecione o gateway</option>
                 {gateways.data?.map((item) => (
-                  <option key={item} value={item}>
+                  <option key={item} value={item} disabled={pixSubscription && item !== "abacatepay"}>
                     {item === "stripe" ? "Stripe" : "AbacatePay"}
                   </option>
                 ))}
               </select>
+              {pixSubscription && <p className="text-xs text-muted-foreground">Pix automático exige AbacatePay ativo.</p>}
               {checkoutSource === "external" && (
                 <p className="text-xs text-muted-foreground">
                   Links externos são conciliados pelo AbacatePay.
