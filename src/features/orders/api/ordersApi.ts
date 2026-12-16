@@ -4,6 +4,7 @@ import type {
   OrderGatewayPayment,
   OrderListParams,
   OrderListResponse,
+  OrderStatus,
 } from "@/features/orders/types/order";
 
 export const ordersApi = {
@@ -62,6 +63,8 @@ export const ordersApi = {
     return httpClient.get<OrderListResponse>(path);
   },
   details: (id: string) => httpClient.get<OrderDetail>(`/dashboard/orders/${id}/`),
+  updateStatus: (id: string, status: OrderStatus) =>
+    httpClient.patch<{ status: OrderStatus }>(`/dashboard/orders/${id}/`, { status }),
   verifyGatewayPayment: (orderId: string, paymentId: number) =>
     httpClient.post<OrderGatewayPayment>(
       `/dashboard/orders/${orderId}/gateway-payments/${paymentId}/verify/`,

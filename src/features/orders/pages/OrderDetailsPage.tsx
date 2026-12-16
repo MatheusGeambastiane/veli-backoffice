@@ -25,7 +25,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useDeleteOrder, useOrderDetails } from "@/features/orders/queries/ordersQueries";
+import { useDeleteOrder, useOrderDetails, useUpdateOrderStatus } from "@/features/orders/queries/ordersQueries";
 import { ordersApi } from "@/features/orders/api/ordersApi";
 import {
   isAbacatePayChargeId,
@@ -36,6 +36,7 @@ import type {
   OrderDetail,
   OrderGatewayPayment,
   OrderPayment,
+  OrderStatus,
 } from "@/features/orders/types/order";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -103,6 +104,10 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Recusado",
 };
 
+const ORDER_STATUSES: OrderStatus[] = [
+  "waiting_payment", "active", "past_due", "canceled", "expired",
+];
+
 const VALUE_LABELS: Record<string, string> = {
   pix: "Pix",
   credit: "Cartão de crédito",
@@ -166,6 +171,8 @@ export function OrderDetailsPage({ orderId }: OrderDetailsPageProps) {
     ? requestedReturnPath
     : "/orders";
   const { data, isLoading, isError, refetch } = useOrderDetails(orderId);
+  const updateStatus = useUpdateOrderStatus(orderId);
+  const [selectedStatus, setSelectedStatus] = useState<OrderStatus | "">("");
   const startEnrollment = useMutation({
     mutationFn: () => ordersApi.startEnrollmentSubscription(orderId),
     onSuccess: () => { void refetch(); },
@@ -249,6 +256,44 @@ export function OrderDetailsPage({ orderId }: OrderDetailsPageProps) {
       </div>
 
       <OrderHeader order={data} />
+      <form
+        className="space-y-3 rounded-lg border border-border bg-card p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (selectedStatus && selectedStatus !== data.status && !updateStatus.isPending) {
+            updateStatus.mutate(selectedStatus, { onSuccess: () => setSelectedStatus("") });
+          }
+        }}
+      >
+        <h2 className="font-semibold">Status do pedido</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-56 flex-1">
+            <label htmlFor="order-status" className="mb-1 block text-sm font-medium">Novo status</label>
+            <select
+              id="order-status"
+              value={selectedStatus || data.status}
+              onChange={(event) => {
+                setSelectedStatus(event.target.value as OrderStatus);
+                updateStatus.reset();
+              }}
+              disabled={updateStatus.isPending}
+              className="h-11 w-full rounded-md border border-border bg-background px-3 text-sm"
+            >
+              {ORDER_STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+            </select>
+          </div>
+          <Button type="submit" disabled={!selectedStatus || selectedStatus === data.status || updateStatus.isPending}>
+            {updateStatus.isPending ? "Salvando..." : "Salvar status"}
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Alterar o status do pedido não altera cobranças pagas nem o faturamento. Se o pagamento foi marcado por engano, verifique a cobrança no gateway abaixo.
+        </p>
+        {updateStatus.isError && <p role="alert" className="text-sm text-destructive">
+          {updateStatus.error instanceof Error ? updateStatus.error.message : "Não foi possível atualizar o status."}
+        </p>}
+        {updateStatus.isSuccess && <p role="status" className="text-sm text-success">Status atualizado.</p>}
+      </form>
       {data.checkout_url && (
         <div className="space-y-2 rounded-lg border border-border bg-card p-4">
           <p className="text-sm font-medium">Link de pagamento</p>

@@ -1,4 +1,5 @@
 export type OrderPreferencePeriod = "morning" | "afternoon" | "night" | "no_preference";
+export type OrderStatus = "waiting_payment" | "active" | "past_due" | "canceled" | "expired";
 
 export type OrderListParams = {
   search?: string;

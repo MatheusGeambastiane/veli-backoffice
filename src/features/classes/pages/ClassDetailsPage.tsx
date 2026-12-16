@@ -56,6 +56,7 @@ import type { MonthActivityListItem, UserAddress } from "@/features/classes/type
 
 type ClassDetailsPageProps = {
   classId: string;
+  initialSubscriptionId?: string;
 };
 
 const DAYS_OF_WEEK_MAP: Record<string, string> = {
@@ -112,7 +113,7 @@ const SUBSCRIPTION_DETAILS_TABS = [
 
 type SubscriptionDetailsTabId = (typeof SUBSCRIPTION_DETAILS_TABS)[number]["id"];
 
-export function ClassDetailsPage({ classId }: ClassDetailsPageProps) {
+export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetailsPageProps) {
   const { data, isLoading, isError } = useClassDetails(classId);
   const { status } = useSession();
   const [activeTab, setActiveTab] = useState<TabId>("matriculas");
@@ -123,8 +124,11 @@ export function ClassDetailsPage({ classId }: ClassDetailsPageProps) {
   const [studentLookup, setStudentLookup] = useState("");
   const [openStatusId, setOpenStatusId] = useState<number | null>(null);
   const [openOptionsId, setOpenOptionsId] = useState<number | null>(null);
-  const [selectedSubscriptionId, setSelectedSubscriptionId] = useState<number | null>(null);
-  const [isSubscriptionDetailsOpen, setIsSubscriptionDetailsOpen] = useState(false);
+  const deepLinkedSubscriptionId = initialSubscriptionId && /^\d+$/.test(initialSubscriptionId)
+    ? Number(initialSubscriptionId)
+    : null;
+  const [selectedSubscriptionId, setSelectedSubscriptionId] = useState<number | null>(deepLinkedSubscriptionId);
+  const [isSubscriptionDetailsOpen, setIsSubscriptionDetailsOpen] = useState(Boolean(deepLinkedSubscriptionId));
   const [subscriptionDetailsTab, setSubscriptionDetailsTab] =
     useState<SubscriptionDetailsTabId>("dados-pessoais");
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);

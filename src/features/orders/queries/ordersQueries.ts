@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { ordersApi } from "@/features/orders/api/ordersApi";
-import type { OrderListParams } from "@/features/orders/types/order";
+import type { OrderDetail, OrderListParams, OrderStatus } from "@/features/orders/types/order";
 
 export const ordersKeys = {
   all: ["orders"] as const,
@@ -37,6 +37,20 @@ export function useDeleteOrder() {
   return useMutation({
     mutationFn: (id: string) => ordersApi.delete(id),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ordersKeys.all });
+    },
+  });
+}
+
+export function useUpdateOrderStatus(id: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (status: OrderStatus) => ordersApi.updateStatus(id, status),
+    onSuccess: ({ status }) => {
+      queryClient.setQueryData<OrderDetail>(ordersKeys.detail(id), (current) =>
+        current ? { ...current, status } : current,
+      );
       queryClient.invalidateQueries({ queryKey: ordersKeys.all });
     },
   });

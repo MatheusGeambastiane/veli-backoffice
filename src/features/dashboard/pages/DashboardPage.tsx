@@ -321,6 +321,7 @@ export function DashboardPage() {
           value={isLoading ? "..." : String(data?.total_active_students ?? 0)}
           accent="sky"
           icon={<Users className="h-5 w-5" />}
+          href="/students/active"
         />
         <MetricCard
           title="Turmas ativas"
@@ -333,6 +334,7 @@ export function DashboardPage() {
           value={isLoading ? "..." : String(totalStudentsByClass)}
           accent="amber"
           icon={<GraduationCap className="h-5 w-5" />}
+          href="/students/by-class"
         />
         {isManager && (
           <>
@@ -779,12 +781,17 @@ function MobileExecutiveSummary({
           isManager ? "mt-6 border-t border-white/10 pt-4" : "mt-7",
         )}
       >
-        <div>
+        <div className="relative">
           <dt className="flex items-center gap-2 text-[11px] font-medium text-blue-100/60">
             <Users aria-hidden="true" className="h-3.5 w-3.5" />
             Alunos ativos
           </dt>
           <dd className="mt-1.5 text-xl font-semibold tabular-nums text-white">{activeStudents}</dd>
+          <Link
+            href="/students/active"
+            aria-label="Ver alunos ativos"
+            className="absolute inset-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          />
         </div>
         <div className="border-l border-white/10 pl-4">
           <dt className="flex items-center gap-2 text-[11px] font-medium text-blue-100/60">
@@ -832,11 +839,13 @@ function MetricCard({
   value,
   accent,
   icon,
+  href,
 }: {
   title: string;
   value: string;
   accent: "sky" | "indigo" | "amber";
   icon: ReactNode;
+  href?: string;
 }) {
   const accentMap = {
     sky: "bg-primary/10 text-primary",
@@ -844,7 +853,7 @@ function MetricCard({
     amber: "bg-warning/15 text-warning-foreground",
   } as const;
 
-  return (
+  const content = (
     <div className="rounded-lg border border-border/80 bg-card p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium text-muted-foreground">{title}</p>
@@ -857,6 +866,8 @@ function MetricCard({
       <p className="mt-6 text-3xl font-semibold text-foreground">{value}</p>
     </div>
   );
+
+  return href ? <Link href={href} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{content}</Link> : content;
 }
 
 function ManagerMetricCard({
