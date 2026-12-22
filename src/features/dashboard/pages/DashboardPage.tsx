@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/shared/hooks/useHydrated";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -148,7 +149,7 @@ export function DashboardPage() {
   }, [user?.name]);
   const [greetingIndex, setGreetingIndex] = useState(0);
   const [typedGreeting, setTypedGreeting] = useState("");
-  const [hasCopiedNextClassLink, setHasCopiedNextClassLink] = useState(false);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const isManager = user?.role?.toLowerCase() === "manager";
 
   const totalStudentsByClass = useMemo(() => {
@@ -160,7 +161,7 @@ export function DashboardPage() {
   const nextClass = data?.next_class ?? null;
   const nextClassroomLink =
     nextClass?.student_class?.classroom_link || nextClass?.classroom_link || null;
-  const weekCalendar = data?.week_calendar ?? [];
+  const weekCalendar = useMemo(() => data?.week_calendar ?? [], [data?.week_calendar]);
   const activeClasses = data?.students_by_active_class ?? [];
   const offerBilling = data?.billed_amount_by_offer ?? [];
   const campaignBilling = data?.billed_amount_by_campaign ?? [];
@@ -191,7 +192,9 @@ export function DashboardPage() {
     );
   }, [weekCalendar]);
   const effectiveSelectedDayKey = useMemo(() => {
-    if (selectedWeekDayKey) return selectedWeekDayKey;
+    if (selectedWeekDayKey && visibleWeekDays.some((day) => getDayKey(day) === selectedWeekDayKey)) {
+      return selectedWeekDayKey;
+    }
     const todayKey = getDayKey(new Date());
     if (visibleWeekDays.some((date) => getDayKey(date) === todayKey)) {
       return todayKey;
@@ -235,28 +238,12 @@ export function DashboardPage() {
     return () => clearTimeout(timeoutId);
   }, [greetingText]);
 
+  const hasCopiedNextClassLink = copiedLink !== null && copiedLink === nextClassroomLink;
   useEffect(() => {
-    if (!visibleWeekDays.length) {
-      setSelectedWeekDayKey(null);
-      return;
-    }
-
-    const selectedStillVisible = selectedWeekDayKey
-      ? visibleWeekDays.some((date) => getDayKey(date) === selectedWeekDayKey)
-      : false;
-
-    if (!selectedStillVisible) {
-      const todayKey = getDayKey(new Date());
-      const fallbackKey = visibleWeekDays.some((date) => getDayKey(date) === todayKey)
-        ? todayKey
-        : getDayKey(visibleWeekDays[0]);
-      setSelectedWeekDayKey(fallbackKey);
-    }
-  }, [selectedWeekDayKey, visibleWeekDays]);
-
-  useEffect(() => {
-    setHasCopiedNextClassLink(false);
-  }, [nextClassroomLink]);
+    if (!copiedLink) return;
+    const timer = setTimeout(() => setCopiedLink(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedLink]);
 
   if (isLoading) {
     return <DashboardSkeleton />;
@@ -266,10 +253,9 @@ export function DashboardPage() {
     if (!nextClassroomLink) return;
     try {
       await navigator.clipboard.writeText(nextClassroomLink);
-      setHasCopiedNextClassLink(true);
-      setTimeout(() => setHasCopiedNextClassLink(false), 2000);
+      setCopiedLink(nextClassroomLink);
     } catch {
-      setHasCopiedNextClassLink(false);
+      setCopiedLink(null);
     }
   }
 
@@ -1018,12 +1004,8 @@ function VerticalValueBarChart<T>({
   formatValue: (value: number) => string;
   tone: "sky" | "violet";
 }) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const barColor = tone === "sky" ? "#2563EB" : "#8B5CF6";
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
@@ -1102,13 +1084,9 @@ function OrdersBarChart({
   compact?: boolean;
 }) {
   const { theme, systemTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const activeTheme = theme === "system" ? systemTheme : theme;
   const lineColor = activeTheme === "dark" ? "#3B82F6" : "#2563EB";
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground">Nenhuma ordem registrada no periodo.</p>;
@@ -1209,20 +1187,21 @@ function ActiveClassesPieChart({
     return <p className="text-sm text-muted-foreground">Nenhuma turma ativa encontrada.</p>;
   }
 
+  const segments = [];
   let cumulative = 0;
-  const segments = items.map((item, index) => {
+  for (const [index, item] of items.entries()) {
     const percentage = item.students_count / totalStudents;
     const start = cumulative * 360;
     cumulative += percentage;
     const end = cumulative * 360;
-    return {
+    segments.push({
       ...item,
       color: PIE_COLORS[index % PIE_COLORS.length],
       start,
       end,
       percentage: Math.round(percentage * 100),
-    };
-  });
+    });
+  }
 
   const gradient = segments
     .map((segment) => `${segment.color} ${segment.start}deg ${segment.end}deg`)

@@ -1,5 +1,7 @@
 "use client";
 
+import { useFilePreview } from "@/shared/hooks/useFilePreview";
+import Image from "next/image";
 import {
   type ChangeEvent,
   type InputHTMLAttributes,
@@ -112,8 +114,7 @@ export function ProfilePage() {
   const [addressForm, setAddressForm] = useState<AddressFormState>(DEFAULT_ADDRESS_FORM);
   const [professionalForm, setProfessionalForm] =
     useState<ProfessionalFormState>(DEFAULT_PROFESSIONAL_FORM);
-  const [profilePicPreview, setProfilePicPreview] = useState<string | null>(null);
-  const [profilePicFile, setProfilePicFile] = useState<File | null>(null);
+  const [profilePicFile, setProfilePicFile, profilePicPreview] = useFilePreview();
   const [saveError, setSaveError] = useState<string | null>(null);
   const profilePicInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -128,29 +129,15 @@ export function ProfilePage() {
     return new Map((languages ?? []).map((language) => [language.id, language.name]));
   }, [languages]);
 
-  useEffect(() => {
-    if (!data) return;
+  const [syncedProfile, setSyncedProfile] = useState<typeof data>(undefined);
+  if (data && !isEditing && syncedProfile !== data) {
+    setSyncedProfile(data);
     syncFormWithData(data, setPersonalForm, setAddressForm, setProfessionalForm);
-    setProfilePicPreview(data.profile_pic ?? null);
-    setProfilePicFile(null);
-    setSaveError(null);
-  }, [data]);
-
-  useEffect(() => {
-    return () => {
-      if (profilePicPreview?.startsWith("blob:")) {
-        URL.revokeObjectURL(profilePicPreview);
-      }
-    };
-  }, [profilePicPreview]);
+  }
 
   function handleCancel() {
     if (!data) return;
-    if (profilePicPreview?.startsWith("blob:")) {
-      URL.revokeObjectURL(profilePicPreview);
-    }
     syncFormWithData(data, setPersonalForm, setAddressForm, setProfessionalForm);
-    setProfilePicPreview(data.profile_pic ?? null);
     setProfilePicFile(null);
     setSaveError(null);
     setIsEditing(false);
@@ -212,12 +199,8 @@ export function ProfilePage() {
   function handleProfilePicChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (profilePicPreview?.startsWith("blob:")) {
-      URL.revokeObjectURL(profilePicPreview);
-    }
-    const previewUrl = URL.createObjectURL(file);
     setProfilePicFile(file);
-    setProfilePicPreview(previewUrl);
+    event.target.value = "";
   }
 
   if (isLoading) {
@@ -1238,7 +1221,7 @@ function ProfileAvatar({
         className={frameClass}
         aria-label={isEditable ? "Alterar foto de perfil" : "Foto de perfil"}
       >
-        <img src={src} alt={name} className="h-full w-full object-cover" />
+        <Image unoptimized loading="eager" fill src={src} alt={name} className="h-full w-full object-cover" />
       </button>
     );
   }
@@ -1262,7 +1245,7 @@ function ProfileAvatar({
 function LanguageTag({ label, icon }: { label: string; icon: string | null }) {
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground">
-      {icon ? <img src={icon} alt={label} className="h-4 w-4 rounded-full object-cover" /> : null}
+      {icon ? <Image unoptimized loading="eager" width={16} height={16} src={icon} alt={label} className="h-4 w-4 rounded-full object-cover" /> : null}
       {label}
     </span>
   );

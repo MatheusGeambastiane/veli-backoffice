@@ -1,6 +1,8 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useFilePreview } from "@/shared/hooks/useFilePreview";
+import Image from "next/image";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -54,14 +56,12 @@ export function ModuleDetailsPage({ moduleId }: ModuleDetailsPageProps) {
   const [lessonStep, setLessonStep] = useState(1);
   const [lessonName, setLessonName] = useState("");
   const [lessonDescription, setLessonDescription] = useState("");
-  const [lessonOrder, setLessonOrder] = useState<number | "">("");
+  const [draftOrder, setLessonOrder] = useState<number | "" | null>(null);
   const [lessonTypeValue, setLessonTypeValue] = useState<"live" | "asynchronous">("live");
   const [isWeekly, setIsWeekly] = useState(false);
-  const [supportMaterial, setSupportMaterial] = useState<File | null>(null);
-  const [contentFile, setContentFile] = useState<File | null>(null);
+  const [supportMaterial, setSupportMaterial, supportPreview] = useFilePreview();
+  const [contentFile, setContentFile, contentPreview] = useFilePreview();
   const [generateCaption, setGenerateCaption] = useState(true);
-  const [contentPreview, setContentPreview] = useState<string | null>(null);
-  const [supportPreview, setSupportPreview] = useState<string | null>(null);
   const isCaptionableUpload = Boolean(
     contentFile &&
       (["video/mp4", "video/webm"].includes(contentFile.type) ||
@@ -98,31 +98,7 @@ export function ModuleDetailsPage({ moduleId }: ModuleDetailsPageProps) {
     return maxOrder + 1;
   }, [lessons]);
 
-  useEffect(() => {
-    if (isLessonModalOpen) {
-      setLessonOrder(nextLessonOrder);
-    }
-  }, [isLessonModalOpen, nextLessonOrder]);
-
-  useEffect(() => {
-    if (contentFile) {
-      const url = URL.createObjectURL(contentFile);
-      setContentPreview(url);
-      return () => URL.revokeObjectURL(url);
-    }
-    setContentPreview(null);
-    return undefined;
-  }, [contentFile]);
-
-  useEffect(() => {
-    if (supportMaterial) {
-      const url = URL.createObjectURL(supportMaterial);
-      setSupportPreview(url);
-      return () => URL.revokeObjectURL(url);
-    }
-    setSupportPreview(null);
-    return undefined;
-  }, [supportMaterial]);
+  const lessonOrder = draftOrder ?? nextLessonOrder;
 
   function openLessonModal() {
     setIsLessonModalOpen(true);
@@ -137,14 +113,12 @@ export function ModuleDetailsPage({ moduleId }: ModuleDetailsPageProps) {
   function resetLessonForm() {
     setLessonName("");
     setLessonDescription("");
-    setLessonOrder("");
+    setLessonOrder(null);
     setLessonTypeValue("live");
     setIsWeekly(false);
     setSupportMaterial(null);
     setContentFile(null);
     setGenerateCaption(true);
-    setContentPreview(null);
-    setSupportPreview(null);
     setExerciseSearch("");
     setExerciseDifficulty("");
     setExerciseCategory("");
@@ -218,7 +192,7 @@ export function ModuleDetailsPage({ moduleId }: ModuleDetailsPageProps) {
             <legend className="sr-only">Informacoes do modulo</legend>
             <div className="relative h-48 w-full bg-gradient-to-br from-primary/10 via-primary/5 to-transparent">
               {moduleData.image && (
-                <img src={moduleData.image} alt={moduleData.name} className="h-full w-full object-cover" />
+                <Image unoptimized loading="eager" fill src={moduleData.image} alt={moduleData.name} className="h-full w-full object-cover" />
               )}
             </div>
             <div className="px-6 py-5">

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, LayoutGrid, List, Plus, Search } from "lucide-react";
@@ -514,7 +515,7 @@ function LanguagesDropdown({
                     onChange={() => onToggle(language.id)}
                   />
                   {language.lang_icon ? (
-                    <img
+                    <Image unoptimized loading="eager" width={24} height={24}
                       src={language.lang_icon}
                       alt={language.name}
                       className="h-6 w-6 rounded-full border border-border object-cover"
@@ -608,7 +609,7 @@ function CourseRow({
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             {language?.lang_icon ? (
-              <img
+              <Image unoptimized loading="eager" width={24} height={24}
                 src={language.lang_icon}
                 alt={language.name}
                 className="h-6 w-6 rounded-full border border-border object-cover"
@@ -650,7 +651,7 @@ function CourseCard({
     >
       <div className="relative h-36 w-full bg-gradient-to-br from-primary/10 via-primary/5 to-transparent">
         {language?.lang_icon && (
-          <img
+          <Image unoptimized loading="eager" width={56} height={56}
             src={language.lang_icon}
             alt={language.name}
             className="absolute right-4 top-4 h-14 w-14 rounded-full border border-border bg-background object-cover"

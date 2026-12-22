@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -109,8 +110,7 @@ export function Topbar({ userName, variant = "default" }: TopbarProps) {
           aria-label="Abrir menu do usuário"
         >
           {profilePicUrl && profilePicUrl !== failedProfilePicUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <Image unoptimized loading="eager" width={40} height={40}
               src={profilePicUrl}
               alt={displayName}
               className="h-full w-full object-cover"

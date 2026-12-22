@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, FolderPlus, Layers, Library, Plus, Trash2, X } from "lucide-react";
@@ -42,6 +43,11 @@ export function CourseDetailsPage({ courseId }: CourseDetailsPageProps) {
   const [selectedLanguageId, setSelectedLanguageId] = useState<number | "">("");
   const [selectedLevelIds, setSelectedLevelIds] = useState<number[]>([]);
   const [modulesState, setModulesState] = useState<CourseModule[]>([]);
+  const [syncedModules, setSyncedModules] = useState<CourseModule[] | undefined>(undefined);
+  if (!isEditing && data && syncedModules !== data.modules) {
+    setSyncedModules(data.modules);
+    setModulesState([...data.modules].sort((a, b) => a.order - b.order));
+  }
   const [draggedModuleId, setDraggedModuleId] = useState<number | null>(null);
   const [overModuleId, setOverModuleId] = useState<number | null>(null);
 
@@ -73,18 +79,9 @@ export function CourseDetailsPage({ courseId }: CourseDetailsPageProps) {
     return levels.filter((level) => level.language === selectedLanguageId);
   }, [languageLevels, selectedLanguageId]);
 
+  const displayedLanguageId = isEditing ? selectedLanguageId : data?.language;
   const isSaveDisabled =
     !courseName.trim() || !selectedLanguageId || !selectedLevelIds.length || isLoadingLevels || isLevelsError || updateCourse.isPending;
-
-  useEffect(() => {
-    if (!data || isEditing) return;
-    setCourseName(data.name ?? "");
-    setCourseDescription(data.description ?? "");
-    setSelectedLanguageId(data.language);
-    setSelectedLevelIds(data.levels ?? (data.level ? [data.level] : []));
-    const sortedModules = [...data.modules].sort((a, b) => a.order - b.order);
-    setModulesState(sortedModules);
-  }, [data, isEditing]);
 
   function openModuleModal() {
     addModule.reset();
@@ -103,6 +100,11 @@ export function CourseDetailsPage({ courseId }: CourseDetailsPageProps) {
   function resetModuleForm() {
     setModuleName("");
     setModuleOrder("");
+  }
+
+  function startEditing() {
+    resetEditForm();
+    setIsEditing(true);
   }
 
   function resetEditForm() {
@@ -230,13 +232,13 @@ export function CourseDetailsPage({ courseId }: CourseDetailsPageProps) {
                 <div className="flex items-start gap-4">
                   <LanguageIcon
                     src={
-                      selectedLanguageId
-                        ? languageMap.get(Number(selectedLanguageId))?.lang_icon ?? null
+                      displayedLanguageId
+                        ? languageMap.get(Number(displayedLanguageId))?.lang_icon ?? null
                         : data.language_icon
                     }
                     label={
-                      selectedLanguageId
-                        ? languageMap.get(Number(selectedLanguageId))?.name ?? data.language_name
+                      displayedLanguageId
+                        ? languageMap.get(Number(displayedLanguageId))?.name ?? data.language_name
                         : data.language_name
                     }
                   />
@@ -325,7 +327,7 @@ export function CourseDetailsPage({ courseId }: CourseDetailsPageProps) {
                       </Button>
                     </>
                   ) : (
-                    <Button type="button" variant="outline" onClick={() => setIsEditing(true)}>
+                    <Button type="button" variant="outline" onClick={startEditing}>
                       Editar curso
                     </Button>
                   )}
@@ -487,7 +489,7 @@ export function CourseDetailsPage({ courseId }: CourseDetailsPageProps) {
 function LanguageIcon({ src, label }: { src: string | null; label: string }) {
   if (src) {
     return (
-      <img
+      <Image unoptimized loading="eager" width={64} height={64}
         src={src}
         alt={label}
         className="h-16 w-16 rounded-2xl border border-border bg-background object-cover"
@@ -542,7 +544,7 @@ function ModuleCard({
     <>
       <div className="relative h-20 w-full bg-gradient-to-br from-primary/10 via-primary/5 to-transparent">
         {module.image && (
-          <img src={module.image} alt={module.name} className="h-full w-full object-cover" />
+          <Image unoptimized loading="eager" fill src={module.image} alt={module.name} className="h-full w-full object-cover" />
         )}
       </div>
       <div className="space-y-3 px-5 py-4">
