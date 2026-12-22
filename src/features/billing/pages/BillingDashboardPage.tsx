@@ -159,6 +159,15 @@ function formatShortDate(value: string) {
   return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "");
 }
 
+function formatGatewayAmounts(amounts: Array<{ currency: string; amount: string }>) {
+  return amounts
+    .map(({ currency, amount }) => {
+      if (!amount?.trim() || !Number.isFinite(Number(amount))) return "Indisponível";
+      return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(Number(amount));
+    })
+    .join(" · ");
+}
+
 function formatCurrency(value?: number | null) {
   if (typeof value !== "number" || Number.isNaN(value)) return "-";
   return currencyFormatter.format(value);
@@ -699,10 +708,8 @@ export function BillingDashboardPage() {
   const employeePayments = employeePaymentsData?.employee_payments ?? [];
   const bills = billsData?.results ?? [];
   const hasActiveFilter = !appliedParams.overview;
-  const cashAmount =
-    totals?.caixa ??
-    data?.caixa ??
-    (totals?.total_billed_amount ?? 0) - (totals?.total_expenses_amount ?? 0);
+  const pendingCount = totals?.pending_reconciliation_count ?? 0;
+  const cashAmount = pendingCount > 0 || totals?.caixa === null ? null : totals?.caixa ?? data?.caixa;
 
   function renderGatewayValues(kind: "balance" | "revenue") {
     if (!selectedGateways.length) return <span>Selecione um gateway para consultar.</span>;
@@ -725,22 +732,23 @@ export function BillingDashboardPage() {
                     ? kind === "balance"
                       ? "Sem saldo"
                       : "Sem faturamento"
-                    : metric.amounts
-                        .map(({ currency, amount }) =>
-                          new Intl.NumberFormat("pt-BR", {
-                            style: "currency",
-                            currency,
-                          }).format(Number(amount)),
-                        )
-                        .join(" · ");
+                    : formatGatewayAmounts(metric.amounts);
+          const showBalanceDetails =
+            kind === "balance" && gateway === "stripe" && metric?.source === "gateway" &&
+            !query.isFetching && !query.isError;
           return (
             <span
               key={gateway}
               className="flex flex-wrap justify-between gap-x-3 gap-y-1"
               title={formatGatewaySyncDate(syncedAt) ?? undefined}
             >
-              <span>{name}</span>
+              <span>{name}{showBalanceDetails && metric.livemode === false && " (teste)"}</span>
               <span>{amountLabel}</span>
+              {showBalanceDetails && !!metric.pending_amounts?.length && (
+                <span className="w-full text-right text-xs font-medium">
+                  A liberar: {formatGatewayAmounts(metric.pending_amounts)}
+                </span>
+              )}
             </span>
           );
         })}
@@ -751,10 +759,19 @@ export function BillingDashboardPage() {
   const metrics = [
     {
       title: "Caixa",
-      value: formatCurrency(cashAmount),
+      value: cashAmount == null ? "A conciliar" : formatCurrency(cashAmount),
       helperLabel: "Disponível nos gateways",
-      helperValue: renderGatewayValues("balance"),
-      helperTooltip: null,
+      helperValue: (
+        <>
+          {renderGatewayValues("balance")}
+          {pendingCount > 0 && (
+            <span className="mt-2 block text-xs font-medium">
+              Cobranças a conciliar: {pendingCount}
+            </span>
+          )}
+        </>
+      ),
+      helperTooltip: "Caixa = receita bruta em reais menos taxas e despesas do período. O saldo disponível é independente.",
       icon: HandCoins,
       cardClass:
         "border-teal-300 bg-card text-teal-950 hover:border-teal-400 [.dark_&]:hover:border-teal-500/25 hover:bg-teal-500/[0.04] [.dark_&]:border-teal-500/20 [.dark_&]:text-teal-50",
@@ -765,8 +782,17 @@ export function BillingDashboardPage() {
     {
       title: "Receita",
       value: formatCurrency(totals?.total_billed_amount),
-      helperLabel: "Total faturado por gateway",
-      helperValue: renderGatewayValues("revenue"),
+      helperLabel: "Total bruto por gateway",
+      helperValue: (
+        <>
+          {renderGatewayValues("revenue")}
+          {!!totals?.currency_excluded_count && (
+            <span className="mt-2 block text-xs font-medium">
+              Fora da receita em reais: {totals.currency_excluded_count} (moeda diferente ou desconhecida)
+            </span>
+          )}
+        </>
+      ),
       helperTooltip: null,
       icon: CircleDollarSign,
       cardClass:
@@ -778,12 +804,32 @@ export function BillingDashboardPage() {
     },
     {
       title: "Despesa",
-      value: formatCurrency(totals?.total_expenses_amount),
-      helperLabel: "Contas e pagamentos",
-      helperValue: formatCurrency(
-        (totals?.bills_amount ?? 0) + (totals?.employee_payments_amount ?? 0),
+      value: totals?.total_expenses_with_fees == null
+        ? "A conciliar"
+        : formatCurrency(totals.total_expenses_with_fees),
+      helperLabel: "Despesas operacionais e taxas",
+      helperValue: (
+        <span className="block space-y-1">
+          <span className="block">Contas e pagamentos: {formatCurrency(totals?.total_expenses_amount)}</span>
+          {(["stripe", "abacatepay", "asaas"] as const).map((gateway) => {
+            const fee = totals?.fees_by_gateway?.[gateway];
+            if (fee === undefined) return null;
+            const name = { stripe: "Stripe", abacatepay: "AbacatePay", asaas: "Asaas" }[gateway];
+            return (
+              <span key={gateway} className="block">
+                Taxas {name}: {fee === null ? "A conciliar" : formatCurrency(fee)}
+              </span>
+            );
+          })}
+          <span className="block border-t border-current/20 pt-1">
+            Taxas de processamento: {totals?.total_fees_amount == null ? "A conciliar" : formatCurrency(totals.total_fees_amount)}
+          </span>
+          <span className="block text-xs font-normal">
+            Tarifas avulsas do extrato não incluídas.
+          </span>
+        </span>
       ),
-      helperTooltip: null,
+      helperTooltip: "A despesa soma contas, pagamentos e taxas por cobrança. O caixa desconta essas taxas uma única vez.",
       icon: Wallet,
       cardClass:
         "border-rose-300 bg-card text-rose-950 hover:border-rose-400 [.dark_&]:hover:border-rose-500/25 hover:bg-rose-500/[0.04] [.dark_&]:border-rose-500/20 [.dark_&]:text-rose-50",
