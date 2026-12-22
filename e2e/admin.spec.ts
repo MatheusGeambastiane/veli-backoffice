@@ -77,7 +77,10 @@ test("caixa usa o líquido da API e sinaliza tarifas desconhecidas", async ({ pa
   await page.goto("/login");
   await login(page, password);
   await expect(page).toHaveURL("http://127.0.0.1:3200/");
-  let settlement: Record<string, number | null> = { caixa: 173, total_fees_amount: 7 };
+  let settlement: Record<string, unknown> = {
+    caixa: 173, total_fees_amount: 7, total_expenses_with_fees: 27,
+    fees_by_gateway: { stripe: 5, abacatepay: 2 },
+  };
   await page.route("**/dashboard/billing/summary/**", route => route.fulfill({
     json: {
       totals: { total_billed_amount: 200, total_expenses_amount: 20, ...settlement },
@@ -86,16 +89,25 @@ test("caixa usa o líquido da API e sinaliza tarifas desconhecidas", async ({ pa
   }));
   await page.goto("/billing");
   await expect(page.getByText("R$ 173,00", { exact: true })).toBeVisible();
-  await expect(page.getByText("Taxas descontadas: R$ 7,00")).toBeVisible();
+  const expenses = page.getByText("Despesa", { exact: true }).locator("../../..");
+  for (const label of ["R$ 27,00", "Contas e pagamentos: R$ 20,00", "Taxas Stripe: R$ 5,00",
+    "Taxas AbacatePay: R$ 2,00", "Total de taxas: R$ 7,00"]) {
+    await expect(expenses.getByText(label, { exact: true })).toBeVisible();
+  }
   await expect(page.getByText("R$ 200,00", { exact: true }).first()).toBeVisible();
-  settlement = { caixa: null, pending_reconciliation_count: 1, currency_excluded_count: 1 };
+  settlement = {
+    caixa: null, pending_reconciliation_count: 1, currency_excluded_count: 1,
+    fees_by_gateway: { stripe: null, abacatepay: 0 },
+  };
   await page.reload();
   await expect(page.getByText("Cobranças a conciliar: 1")).toBeVisible();
+  await expect(expenses.getByText("Taxas Stripe: A conciliar")).toBeVisible();
+  await expect(expenses.getByText("Taxas AbacatePay: R$ 0,00")).toBeVisible();
   await expect(page.getByText(/Fora da receita em reais: 1/)).toBeVisible();
-  await expect(page.getByText("A conciliar", { exact: true })).toBeVisible();
+  await expect(page.getByText("A conciliar", { exact: true })).toHaveCount(2);
   settlement = {};
   await page.reload();
-  await expect(page.getByText("A conciliar", { exact: true })).toBeVisible();
+  await expect(page.getByText("A conciliar", { exact: true })).toHaveCount(2);
   await expect(page.getByText("R$ 180,00", { exact: true })).toHaveCount(0);
 });
 

@@ -764,13 +764,11 @@ export function BillingDashboardPage() {
       helperValue: (
         <>
           {renderGatewayValues("balance")}
-          <span className="mt-2 block text-xs font-medium">
-            {pendingCount > 0
-              ? `Cobranças a conciliar: ${pendingCount}`
-              : totals?.total_fees_amount != null
-                ? `Taxas descontadas: ${formatCurrency(totals.total_fees_amount)}`
-                : "Taxas não informadas"}
-          </span>
+          {pendingCount > 0 && (
+            <span className="mt-2 block text-xs font-medium">
+              Cobranças a conciliar: {pendingCount}
+            </span>
+          )}
         </>
       ),
       helperTooltip: "Caixa = receita bruta em reais menos taxas e despesas do período. O saldo disponível é independente.",
@@ -806,12 +804,29 @@ export function BillingDashboardPage() {
     },
     {
       title: "Despesa",
-      value: formatCurrency(totals?.total_expenses_amount),
-      helperLabel: "Contas e pagamentos",
-      helperValue: formatCurrency(
-        (totals?.bills_amount ?? 0) + (totals?.employee_payments_amount ?? 0),
+      value: totals?.total_expenses_with_fees == null
+        ? "A conciliar"
+        : formatCurrency(totals.total_expenses_with_fees),
+      helperLabel: "Despesas operacionais e taxas",
+      helperValue: (
+        <span className="block space-y-1">
+          <span className="block">Contas e pagamentos: {formatCurrency(totals?.total_expenses_amount)}</span>
+          {(["stripe", "abacatepay", "asaas"] as const).map((gateway) => {
+            const fee = totals?.fees_by_gateway?.[gateway];
+            if (fee === undefined) return null;
+            const name = { stripe: "Stripe", abacatepay: "AbacatePay", asaas: "Asaas" }[gateway];
+            return (
+              <span key={gateway} className="block">
+                Taxas {name}: {fee === null ? "A conciliar" : formatCurrency(fee)}
+              </span>
+            );
+          })}
+          <span className="block border-t border-current/20 pt-1">
+            Total de taxas: {totals?.total_fees_amount == null ? "A conciliar" : formatCurrency(totals.total_fees_amount)}
+          </span>
+        </span>
       ),
-      helperTooltip: null,
+      helperTooltip: "A despesa inclui contas, pagamentos e taxas dos gateways. As taxas já foram descontadas no caixa.",
       icon: Wallet,
       cardClass:
         "border-rose-300 bg-card text-rose-950 hover:border-rose-400 [.dark_&]:hover:border-rose-500/25 hover:bg-rose-500/[0.04] [.dark_&]:border-rose-500/20 [.dark_&]:text-rose-50",

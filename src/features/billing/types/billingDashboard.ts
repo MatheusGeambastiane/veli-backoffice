@@ -44,6 +44,8 @@ export type BillingSummaryTotals = {
   pending_reconciliation_count?: number;
   currency_excluded_count?: number;
   total_fees_amount?: number | null;
+  fees_by_gateway?: Partial<Record<BillingGateway, number | null>>;
+  total_expenses_with_fees?: number | null;
   total_net_amount?: number | null;
   caixa?: number | null;
   total_available_asaas?: number;
