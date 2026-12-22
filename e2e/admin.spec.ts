@@ -91,7 +91,7 @@ test("caixa usa o líquido da API e sinaliza tarifas desconhecidas", async ({ pa
   await expect(page.getByText("R$ 173,00", { exact: true })).toBeVisible();
   const expenses = page.getByText("Despesa", { exact: true }).locator("../../..");
   for (const label of ["R$ 27,00", "Contas e pagamentos: R$ 20,00", "Taxas Stripe: R$ 5,00",
-    "Taxas AbacatePay: R$ 2,00", "Total de taxas: R$ 7,00"]) {
+    "Taxas AbacatePay: R$ 2,00", "Taxas de processamento: R$ 7,00", "Tarifas avulsas do extrato não incluídas."]) {
     await expect(expenses.getByText(label, { exact: true })).toBeVisible();
   }
   await expect(page.getByText("R$ 200,00", { exact: true }).first()).toBeVisible();

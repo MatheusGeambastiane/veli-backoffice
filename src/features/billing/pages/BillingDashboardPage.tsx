@@ -822,11 +822,14 @@ export function BillingDashboardPage() {
             );
           })}
           <span className="block border-t border-current/20 pt-1">
-            Total de taxas: {totals?.total_fees_amount == null ? "A conciliar" : formatCurrency(totals.total_fees_amount)}
+            Taxas de processamento: {totals?.total_fees_amount == null ? "A conciliar" : formatCurrency(totals.total_fees_amount)}
+          </span>
+          <span className="block text-xs font-normal">
+            Tarifas avulsas do extrato não incluídas.
           </span>
         </span>
       ),
-      helperTooltip: "A despesa inclui contas, pagamentos e taxas dos gateways. As taxas já foram descontadas no caixa.",
+      helperTooltip: "A despesa soma contas, pagamentos e taxas por cobrança. O caixa desconta essas taxas uma única vez.",
       icon: Wallet,
       cardClass:
         "border-rose-300 bg-card text-rose-950 hover:border-rose-400 [.dark_&]:hover:border-rose-500/25 hover:bg-rose-500/[0.04] [.dark_&]:border-rose-500/20 [.dark_&]:text-rose-50",
