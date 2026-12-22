@@ -73,7 +73,7 @@ test("autentica, consulta matrícula e filtra alunos ativos", async ({ page }) =
   await expect(page.getByText("Nenhum aluno encontrado.")).toBeVisible();
 });
 
-async function openModule(page: Page, lessonsReady: Promise<void>) {
+async function visitModule(page: Page, lessonsReady: Promise<void>) {
   await page.route("http://127.0.0.1:3201/dashboard/modules/7/**", async route => {
     const request = route.request();
     if (request.method() !== "GET" || request.headers().authorization !== `Bearer ${access}`) {
@@ -92,6 +92,10 @@ async function openModule(page: Page, lessonsReady: Promise<void>) {
   const image = page.getByRole("img", { name: "Módulo teste" });
   await expect(image).toHaveAttribute("src", "/icons/icon-192.png");
   await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+}
+
+async function openModule(page: Page, lessonsReady: Promise<void>) {
+  await visitModule(page, lessonsReady);
   await page.getByRole("button", { name: "Adicionar aula" }).click();
   return page.getByRole("dialog", { name: "Adicionar aula" });
 }
@@ -137,4 +141,33 @@ test("mantém a prévia ativa e libera as URLs ao substituir e fechar", async ({
   await expect.poll(() => readable(second)).toBe("dois.mp4");
   await dialog.getByRole("button", { name: "Fechar modal" }).click();
   await expect.poll(() => readable(second)).toBeNull();
+});
+
+test("cancelar edição da aula descarta o vídeo local e restaura o nome", async ({ page }) => {
+  await page.route("http://127.0.0.1:3201/dashboard/lessons/11/**", route => {
+    const request = route.request();
+    if (request.method() !== "GET" || request.headers().authorization !== `Bearer ${access}`) {
+      return route.abort();
+    }
+    if (request.url().endsWith("/caption/")) return route.fulfill({ json: null });
+    return route.fulfill({
+      json: { id: 11, module: 7, name: "Aula inicial", lesson_type: "live", order: 4, content: null },
+    });
+  });
+  await visitModule(page, Promise.resolve());
+  await page.getByRole("link", { name: /Aula inicial/ }).click();
+  const edit = page.getByRole("button", { name: "Editar aula" });
+  const name = page.getByLabel("Nome da aula");
+  await edit.click();
+  await name.fill("Rascunho");
+  await page.getByRole("button", { name: /Abrir video/ }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "previa.mp4", mimeType: "video/mp4", buffer: Buffer.from("video de teste"),
+  });
+  await expect(page.locator("video")).toHaveAttribute("src", /^blob:/);
+  await expect(name).toHaveValue("Rascunho");
+  await page.getByRole("button", { name: "Cancelar edicao" }).click();
+  await expect(page.locator("video")).toHaveCount(0);
+  await edit.click();
+  await expect(name).toHaveValue("Aula inicial");
 });
