@@ -105,6 +105,30 @@ test("caixa usa o líquido da API e sinaliza tarifas desconhecidas", async ({ pa
   await expect(expenses.getByText("Taxas AbacatePay: R$ 0,00")).toBeVisible();
   await expect(page.getByText(/Fora da receita em reais: 1/)).toBeVisible();
   await expect(page.getByText("A conciliar", { exact: true })).toHaveCount(2);
+  settlement = {
+    caixa: 173, total_fees_amount: 7, total_expenses_with_fees: 27,
+    statement_fees: { stripe: 2.67, abacatepay: 0 }, total_statement_fees: 2.67,
+    cash_after_statement_fees: 170.33, expenses_after_statement_fees: 29.67,
+    total_net_amount: 193, statement_matched_count: 2,
+  };
+  const request = page.waitForRequest(req => req.url().includes("/billing/summary/"));
+  await page.reload();
+  expect(new URL((await request).url()).searchParams.get("include_statement_fees")).toBe("true");
+  await expect(page.getByText("R$ 170,33", { exact: true })).toBeVisible();
+  await expect(page.getByText("Líquida de processamento: R$ 193,00")).toBeVisible();
+  await expect(page.getByText(/Conferidas no extrato: 2/)).toBeVisible();
+  await expect(expenses.getByText("R$ 29,67", { exact: true })).toBeVisible();
+  await expect(expenses.getByText("Avulsas Stripe: R$ 2,67")).toBeVisible();
+  await expect(expenses.getByText("Avulsas AbacatePay: R$ 0,00")).toBeVisible();
+  settlement = {
+    caixa: 173, total_expenses_with_fees: 27,
+    statement_fees: { stripe: 2.67, abacatepay: null }, total_statement_fees: null,
+    cash_after_statement_fees: null, expenses_after_statement_fees: null,
+  };
+  await page.reload();
+  await expect(expenses.getByText("Avulsas AbacatePay: A conciliar")).toBeVisible();
+  await expect(page.getByText("A conciliar", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("R$ 173,00", { exact: true })).toHaveCount(0);
   settlement = {};
   await page.reload();
   await expect(page.getByText("A conciliar", { exact: true })).toHaveCount(2);

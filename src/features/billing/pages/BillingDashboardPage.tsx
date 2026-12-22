@@ -709,7 +709,14 @@ export function BillingDashboardPage() {
   const bills = billsData?.results ?? [];
   const hasActiveFilter = !appliedParams.overview;
   const pendingCount = totals?.pending_reconciliation_count ?? 0;
-  const cashAmount = pendingCount > 0 || totals?.caixa === null ? null : totals?.caixa ?? data?.caixa;
+  const statement = totals?.statement_fees;
+  const incomplete = pendingCount > 0 || (statement && totals?.total_statement_fees == null);
+  const cashAmount = incomplete ? null : statement
+    ? totals.cash_after_statement_fees
+    : totals?.caixa === null ? null : totals?.caixa ?? data?.caixa;
+  const expenses = incomplete ? null : statement
+    ? totals.expenses_after_statement_fees
+    : totals?.total_expenses_with_fees;
 
   function renderGatewayValues(kind: "balance" | "revenue") {
     if (!selectedGateways.length) return <span>Selecione um gateway para consultar.</span>;
@@ -786,9 +793,20 @@ export function BillingDashboardPage() {
       helperValue: (
         <>
           {renderGatewayValues("revenue")}
+          <span className="mt-2 block border-t border-current/20 pt-1">
+            Líquida de processamento: {totals?.total_net_amount == null
+              ? "A conciliar" : formatCurrency(totals.total_net_amount)}
+          </span>
+          <span className="block text-xs font-normal">
+            Cobranças pagas no sistema
+            {statement && ` · Conferidas no extrato: ${totals.statement_matched_count ?? 0}`}
+          </span>
+          {pendingCount > 0 && (
+            <span className="block text-xs font-normal">Sem conciliação: {pendingCount}</span>
+          )}
           {!!totals?.currency_excluded_count && (
             <span className="mt-2 block text-xs font-medium">
-              Fora da receita em reais: {totals.currency_excluded_count} (moeda diferente ou desconhecida)
+              Fora da receita em reais: {totals.currency_excluded_count} (moeda ou ambiente não elegível)
             </span>
           )}
         </>
@@ -804,9 +822,7 @@ export function BillingDashboardPage() {
     },
     {
       title: "Despesa",
-      value: totals?.total_expenses_with_fees == null
-        ? "A conciliar"
-        : formatCurrency(totals.total_expenses_with_fees),
+      value: expenses == null ? "A conciliar" : formatCurrency(expenses),
       helperLabel: "Despesas operacionais e taxas",
       helperValue: (
         <span className="block space-y-1">
@@ -824,12 +840,24 @@ export function BillingDashboardPage() {
           <span className="block border-t border-current/20 pt-1">
             Taxas de processamento: {totals?.total_fees_amount == null ? "A conciliar" : formatCurrency(totals.total_fees_amount)}
           </span>
-          <span className="block text-xs font-normal">
-            Tarifas avulsas do extrato não incluídas.
-          </span>
+          {statement ? (
+            <>
+              {(["stripe", "abacatepay"] as const).map((gateway) => (
+                <span key={gateway} className="block">
+                  Avulsas {gateway === "stripe" ? "Stripe" : "AbacatePay"}: {statement[gateway] == null
+                    ? "A conciliar" : formatCurrency(statement[gateway])}
+                </span>
+              ))}
+              {totals.total_statement_fees == null && (
+                <span className="block text-xs font-normal">Conciliação do extrato incompleta.</span>
+              )}
+            </>
+          ) : (
+            <span className="block text-xs font-normal">Tarifas avulsas do extrato não incluídas.</span>
+          )}
         </span>
       ),
-      helperTooltip: "A despesa soma contas, pagamentos e taxas por cobrança. O caixa desconta essas taxas uma única vez.",
+      helperTooltip: "As taxas de processamento seguem a data do pagamento. As tarifas avulsas seguem a data do lançamento no extrato.",
       icon: Wallet,
       cardClass:
         "border-rose-300 bg-card text-rose-950 hover:border-rose-400 [.dark_&]:hover:border-rose-500/25 hover:bg-rose-500/[0.04] [.dark_&]:border-rose-500/20 [.dark_&]:text-rose-50",
