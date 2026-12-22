@@ -159,6 +159,15 @@ function formatShortDate(value: string) {
   return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "");
 }
 
+function formatGatewayAmounts(amounts: Array<{ currency: string; amount: string }>) {
+  return amounts
+    .map(({ currency, amount }) => {
+      if (!amount?.trim() || !Number.isFinite(Number(amount))) return "Indisponível";
+      return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(Number(amount));
+    })
+    .join(" · ");
+}
+
 function formatCurrency(value?: number | null) {
   if (typeof value !== "number" || Number.isNaN(value)) return "-";
   return currencyFormatter.format(value);
@@ -723,22 +732,23 @@ export function BillingDashboardPage() {
                     ? kind === "balance"
                       ? "Sem saldo"
                       : "Sem faturamento"
-                    : metric.amounts
-                        .map(({ currency, amount }) =>
-                          new Intl.NumberFormat("pt-BR", {
-                            style: "currency",
-                            currency,
-                          }).format(Number(amount)),
-                        )
-                        .join(" · ");
+                    : formatGatewayAmounts(metric.amounts);
+          const showBalanceDetails =
+            kind === "balance" && gateway === "stripe" && metric?.source === "gateway" &&
+            !query.isFetching && !query.isError;
           return (
             <span
               key={gateway}
               className="flex flex-wrap justify-between gap-x-3 gap-y-1"
               title={formatGatewaySyncDate(syncedAt) ?? undefined}
             >
-              <span>{name}</span>
+              <span>{name}{showBalanceDetails && metric.livemode === false && " (teste)"}</span>
               <span>{amountLabel}</span>
+              {showBalanceDetails && !!metric.pending_amounts?.length && (
+                <span className="w-full text-right text-xs font-medium">
+                  A liberar: {formatGatewayAmounts(metric.pending_amounts)}
+                </span>
+              )}
             </span>
           );
         })}
@@ -775,7 +785,16 @@ export function BillingDashboardPage() {
       title: "Receita",
       value: formatCurrency(totals?.total_billed_amount),
       helperLabel: "Total bruto por gateway",
-      helperValue: renderGatewayValues("revenue"),
+      helperValue: (
+        <>
+          {renderGatewayValues("revenue")}
+          {!!totals?.currency_excluded_count && (
+            <span className="mt-2 block text-xs font-medium">
+              Fora da receita em reais: {totals.currency_excluded_count} (moeda diferente ou desconhecida)
+            </span>
+          )}
+        </>
+      ),
       helperTooltip: null,
       icon: CircleDollarSign,
       cardClass:

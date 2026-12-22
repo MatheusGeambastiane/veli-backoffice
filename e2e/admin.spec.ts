@@ -88,12 +88,48 @@ test("caixa usa o líquido da API e sinaliza tarifas desconhecidas", async ({ pa
   await expect(page.getByText("R$ 173,00", { exact: true })).toBeVisible();
   await expect(page.getByText("Taxas descontadas: R$ 7,00")).toBeVisible();
   await expect(page.getByText("R$ 200,00", { exact: true }).first()).toBeVisible();
-  settlement = { caixa: null, pending_reconciliation_count: 1 };
+  settlement = { caixa: null, pending_reconciliation_count: 1, currency_excluded_count: 1 };
   await page.reload();
   await expect(page.getByText("Cobranças a conciliar: 1")).toBeVisible();
+  await expect(page.getByText(/Fora da receita em reais: 1/)).toBeVisible();
   await expect(page.getByText("A conciliar", { exact: true })).toBeVisible();
   settlement = {};
   await page.reload();
   await expect(page.getByText("A conciliar", { exact: true })).toBeVisible();
   await expect(page.getByText("R$ 180,00", { exact: true })).toHaveCount(0);
+});
+
+test("Stripe separa saldo zero, pendente e indisponível", async ({ page }) => {
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.route("**/dashboard/billing/summary/**", route => route.fulfill({
+    json: { totals: { caixa: 173 }, billed_amount_by_offer: [], asaas_status: [] },
+  }));
+  let failed = false;
+  await page.route("**/dashboard/billing/gateway-metrics/**", route => route.fulfill({
+    json: {
+      gateway: "stripe",
+      balance: failed ? { source: "unavailable", amounts: [] } : {
+        source: "gateway", livemode: false,
+        amounts: [{ currency: "BRL", amount: "0.00" }],
+        pending_amounts: [{ currency: "BRL", amount: "25.00" }],
+      },
+      revenue: { source: "gateway", amounts: [] },
+    },
+  }));
+  async function selectStripe() {
+    await page.goto("/billing");
+    await page.getByRole("button", { name: /Sincronizar com gateway/ }).click();
+    await page.getByRole("checkbox", { name: "Stripe" }).click();
+  }
+  await selectStripe();
+  const balance = page.getByText("Stripe (teste)", { exact: true }).locator("..");
+  await expect(balance).toContainText("R$ 0,00");
+  await expect(balance).toContainText("A liberar: R$ 25,00");
+  await expect(page.getByText("R$ 173,00", { exact: true })).toBeVisible();
+  failed = true;
+  await selectStripe();
+  await expect(page.locator("span").filter({ hasText: /^StripeIndisponível$/ }).first()).toBeVisible();
+  await expect(page.getByText("A liberar: R$ 25,00")).toHaveCount(0);
 });

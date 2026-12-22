@@ -42,6 +42,7 @@ export type BillingSummaryTotals = {
   employee_payments_amount: number;
   total_expenses_amount: number;
   pending_reconciliation_count?: number;
+  currency_excluded_count?: number;
   total_fees_amount?: number | null;
   total_net_amount?: number | null;
   caixa?: number | null;
@@ -468,6 +469,8 @@ export type CreateEmployeePaymentPayload = {
 };
 
 export type GatewayMetric = {
+  pending_amounts?: Array<{ currency: string; amount: string }>;
+  livemode?: boolean | null;
   source: "gateway" | "unavailable" | "not_configured";
   amounts: Array<{ currency: string; amount: string }>;
   synced_at: string | null;
