@@ -1,0 +1,28 @@
+"use client";
+import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import "./globals.css";
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  const [scenario, setScenario] = useState("normal");
+  return <html lang="pt-BR"><head><title>Veli • Homologação de Faturamento</title></head>
+    <body className="bg-background text-foreground">
+      <header className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 bg-amber-200 px-4 py-2 text-sm text-slate-950">
+        <a href="/billing" className="font-bold">Veli · Ambiente de homologação</a>
+        <span>Dados fictícios · Somente leitura · Sem transações reais</span>
+        <label>Cenário <select className="rounded-md bg-white p-1" value={scenario} onChange={event => {
+          const value = event.target.value;
+          document.body.dataset.scenario = value;
+          setScenario(value);
+          client.clear();
+        }}>
+          <option value="normal">Conciliado</option>
+          <option value="pending">A conciliar</option>
+          <option value="empty">Sem movimento</option>
+        </select></label>
+      </header>
+      <QueryClientProvider client={client}><main key={scenario} className="mx-auto max-w-screen-2xl p-4 md:p-8">{children}</main></QueryClientProvider>
+    </body>
+  </html>;
+}
