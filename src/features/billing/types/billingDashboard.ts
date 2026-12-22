@@ -41,23 +41,7 @@ export type BillingSummaryTotals = {
   employee_payments_count: number;
   employee_payments_amount: number;
   total_expenses_amount: number;
-  pending_reconciliation_count?: number;
-  currency_excluded_count?: number;
-  total_fees_amount?: number | null;
-  fees_by_gateway?: Partial<Record<BillingGateway, number | null>>;
-  total_expenses_with_fees?: number | null;
-  statement_matched_count?: number;
-  statement_fees?: Record<"stripe" | "abacatepay", number | null>;
-  total_statement_fees?: number | null;
-  stripe_period_fees?: {
-    processing: number | null;
-    standalone: number | null;
-    total: number | null;
-  };
-  expenses_after_statement_fees?: number | null;
-  cash_after_statement_fees?: number | null;
-  total_net_amount?: number | null;
-  caixa?: number | null;
+  caixa?: number;
   total_available_asaas?: number;
   asaas_balance_source?: string;
   asaas_balance_cached?: boolean;
@@ -85,7 +69,7 @@ export type AsaasStatusSummary = {
 export type BillingSummary = {
   period: BillingSummaryPeriod;
   totals: BillingSummaryTotals;
-  caixa?: number | null;
+  caixa?: number;
   total_available_asaas?: number;
   asaas_balance_source?: string;
   asaas_balance_cached?: boolean;
@@ -481,8 +465,6 @@ export type CreateEmployeePaymentPayload = {
 };
 
 export type GatewayMetric = {
-  pending_amounts?: Array<{ currency: string; amount: string }>;
-  livemode?: boolean | null;
   source: "gateway" | "unavailable" | "not_configured";
   amounts: Array<{ currency: string; amount: string }>;
   synced_at: string | null;

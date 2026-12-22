@@ -56,6 +56,7 @@ export function useBillingSummary(params: BillingSummaryParams) {
     queryKey: billingKeys.summary(params),
     queryFn: () => billingApi.summary(params),
     enabled: status === "authenticated",
+    placeholderData: (previousData) => previousData,
   });
 }
 
