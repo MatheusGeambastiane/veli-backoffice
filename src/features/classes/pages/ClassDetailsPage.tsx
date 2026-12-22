@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getClassName } from "@/features/classes/utils/className";
@@ -112,6 +113,10 @@ const SUBSCRIPTION_DETAILS_TABS = [
 ] as const;
 
 type SubscriptionDetailsTabId = (typeof SUBSCRIPTION_DETAILS_TABS)[number]["id"];
+
+function getDayKey(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
 
 export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetailsPageProps) {
   const { data, isLoading, isError } = useClassDetails(classId);
@@ -251,10 +256,9 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
     openScheduleEventId ? String(openScheduleEventId) : "",
   );
 
-  const daysOfWeekLabel = useMemo(() => {
-    if (!data?.days_of_week?.length) return "Nao informado";
-    return data.days_of_week.map((day) => DAYS_OF_WEEK_MAP[day] ?? day).join(", ");
-  }, [data?.days_of_week]);
+  const daysOfWeekLabel = data?.days_of_week?.length
+    ? data.days_of_week.map((day) => DAYS_OF_WEEK_MAP[day] ?? day).join(", ")
+    : "Nao informado";
 
   const selectedDaysLabel = useMemo(() => {
     if (!selectedDays.length) return "Selecionar dias";
@@ -602,15 +606,6 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
     setEventLessonContentFile(null);
   }
 
-  function syncEventFormWithData() {
-    const event = eventDetails.data;
-    if (!event) return;
-    setEventScheduledDatetime(toDatetimeLocal(event.scheduled_datetime));
-    setEventRecordedLink(event.event_recorded_link ?? "");
-    setEventClassNotice(event.class_notice ?? "");
-    setEventLessonContentFile(null);
-  }
-
   function handleOpenEventModal(eventId: number) {
     setOpenScheduleEventId(eventId);
     setIsEventModalOpen(true);
@@ -626,11 +621,15 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
   function handleEnableEventFieldEdit(
     field: "scheduled_datetime" | "event_recorded_link" | "lesson_content" | "class_notice",
   ) {
+    const event = eventDetails.data;
+    if (!event || eventFieldsEditable[field]) return;
+    if (field === "scheduled_datetime") setEventScheduledDatetime(toDatetimeLocal(event.scheduled_datetime));
+    if (field === "event_recorded_link") setEventRecordedLink(event.event_recorded_link ?? "");
+    if (field === "class_notice") setEventClassNotice(event.class_notice ?? "");
     setEventFieldsEditable((current) => ({ ...current, [field]: true }));
   }
 
   function handleCancelEventEdit() {
-    syncEventFormWithData();
     resetEventEditState();
   }
 
@@ -661,7 +660,6 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
     setEventSaveError(null);
     updateEvent.mutate(formData, {
       onSuccess: () => {
-        syncEventFormWithData();
         resetEventEditState();
       },
       onError: () => {
@@ -669,11 +667,6 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
       },
     });
   }
-
-  useEffect(() => {
-    if (!eventDetails.data) return;
-    syncEventFormWithData();
-  }, [eventDetails.data]);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -704,9 +697,10 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
     };
   }, []);
 
-  useEffect(() => {
+  function changeCalendarMonth(index: number) {
     setExpandedCalendarDayKey(null);
-  }, [activeCalendarIndex]);
+    setActiveCalendarIndex(index);
+  }
 
   function handleToggleDoubtAnswers(doubtId: number) {
     setExpandedDoubtAnswers((current) => ({ ...current, [doubtId]: !current[doubtId] }));
@@ -965,25 +959,17 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
           key,
           year,
           month,
-          events,
+          eventsByDay: events.reduce<Record<string, typeof events>>((groups, event) => {
+            const day = getDayKey(new Date(event.scheduled_datetime));
+            (groups[day] ??= []).push(event);
+            return groups;
+          }, {}),
         };
       })
       .sort((a, b) => a.year - b.year || a.month - b.month);
   }, [sortedScheduleEvents]);
 
   const activeMonth = calendarMonths[activeCalendarIndex];
-  const eventsByDay = useMemo(() => {
-    if (!activeMonth?.events?.length) return {} as Record<string, typeof sortedScheduleEvents>;
-    return activeMonth.events.reduce(
-      (acc, event) => {
-        const key = getDayKey(new Date(event.scheduled_datetime));
-        acc[key] = acc[key] ?? [];
-        acc[key].push(event);
-        return acc;
-      },
-      {} as Record<string, typeof sortedScheduleEvents>,
-    );
-  }, [activeMonth, sortedScheduleEvents]);
   const hasEventFieldEditingEnabled = Object.values(eventFieldsEditable).some(Boolean);
   const scheduleErrorDetail =
     scheduleByClass.error instanceof HttpError &&
@@ -1013,10 +999,6 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
       if (dayNumber < 1 || dayNumber > daysInMonth) return null;
       return new Date(year, month - 1, dayNumber);
     });
-  }
-
-  function getDayKey(date: Date) {
-    return date.toISOString().slice(0, 10);
   }
 
   function handleOpenCalendarEvent(eventId: number) {
@@ -1098,7 +1080,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="flex items-start gap-4">
                   {data.language_icon_url ? (
-                    <img
+                    <Image unoptimized loading="eager" width={56} height={56}
                       src={data.language_icon_url}
                       alt={getClassName(data)}
                       className="h-14 w-14 rounded-2xl border border-border object-cover"
@@ -1138,7 +1120,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                     </div>
                     <div className="flex items-center gap-3 text-sm text-muted-foreground">
                       {data.teacher_profile_pic_url ? (
-                        <img
+                        <Image unoptimized loading="eager" width={40} height={40}
                           src={data.teacher_profile_pic_url}
                           alt={data.teacher_full_name ?? "Professor"}
                           className="h-10 w-10 rounded-full border border-border object-cover"
@@ -1482,7 +1464,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                                 >
                                   <div className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-muted">
                                     {subscription.student.profile_pic ? (
-                                      <img
+                                      <Image unoptimized loading="eager" width={44} height={44}
                                         src={subscription.student.profile_pic}
                                         alt={subscription.student.full_name}
                                         className="h-11 w-11 rounded-full object-cover"
@@ -1655,9 +1637,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() =>
-                                  setActiveCalendarIndex((current) => Math.max(0, current - 1))
-                                }
+                                onClick={() => changeCalendarMonth(activeCalendarIndex - 1)}
                                 disabled={activeCalendarIndex === 0}
                                 className="h-8 w-8 rounded-full p-0"
                               >
@@ -1670,11 +1650,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() =>
-                                  setActiveCalendarIndex((current) =>
-                                    Math.min(calendarMonths.length - 1, current + 1),
-                                  )
-                                }
+                                onClick={() => changeCalendarMonth(activeCalendarIndex + 1)}
                                 disabled={activeCalendarIndex >= calendarMonths.length - 1}
                                 className="h-8 w-8 rounded-full p-0"
                               >
@@ -1701,7 +1677,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                                     );
                                   }
                                   const dayKey = getDayKey(date);
-                                  const events = eventsByDay[dayKey] ?? [];
+                                  const events = activeMonth.eventsByDay[dayKey] ?? [];
                                   const visibleEvents = events.slice(0, 2);
                                   const hiddenEvents = events.slice(2);
                                   const isDayExpanded = expandedCalendarDayKey === dayKey;
@@ -1998,7 +1974,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                               <div className="flex items-start gap-3">
                                 <div className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-muted">
                                   {doubt.student_profile_pic ? (
-                                    <img
+                                    <Image unoptimized loading="eager" width={44} height={44}
                                       src={doubt.student_profile_pic}
                                       alt={doubt.student_full_name}
                                       className="h-11 w-11 rounded-full object-cover"
@@ -2061,7 +2037,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                                       <div key={answer.id} className="flex items-start gap-3">
                                         <div className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-muted">
                                           {answer.teacher_profile_pic ? (
-                                            <img
+                                            <Image unoptimized loading="eager" width={36} height={36}
                                               src={answer.teacher_profile_pic}
                                               alt={answer.teacher_name}
                                               className="h-9 w-9 rounded-full object-cover"
@@ -3063,7 +3039,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                       <div className="flex items-center gap-4">
                         <div className="flex h-16 w-16 items-center justify-center rounded-full border border-border bg-muted">
                           {subscriptionDetails.data.user.profile_pic ? (
-                            <img
+                            <Image unoptimized loading="eager" width={64} height={64}
                               src={subscriptionDetails.data.user.profile_pic}
                               alt={subscriptionDetails.data.student.full_name}
                               className="h-16 w-16 rounded-full object-cover"
@@ -3479,7 +3455,7 @@ export function ClassDetailsPage({ classId, initialSubscriptionId }: ClassDetail
                       <div className="flex items-center gap-3">
                         <div className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-muted">
                           {result.user.profile_pic ? (
-                            <img
+                            <Image unoptimized loading="eager" width={44} height={44}
                               src={result.user.profile_pic}
                               alt={`${result.user.first_name} ${result.user.last_name}`}
                               className="h-11 w-11 rounded-full object-cover"

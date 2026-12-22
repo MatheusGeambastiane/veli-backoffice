@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, Search } from "lucide-react";
@@ -396,7 +397,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
 
   if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
-      <img
+      <Image unoptimized loading="eager" width={48} height={48}
         src={resolvedSrc}
         alt={name}
         className="h-12 w-12 rounded-md object-cover"
@@ -416,7 +417,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
 function LanguageBadge({ label, image }: { label: string; image: string | null }) {
   if (image) {
     return (
-      <img
+      <Image unoptimized loading="eager" width={32} height={32}
         src={image}
         alt={label}
         title={label}

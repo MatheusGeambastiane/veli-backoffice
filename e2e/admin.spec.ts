@@ -72,3 +72,69 @@ test("autentica, consulta matrícula e filtra alunos ativos", async ({ page }) =
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page.getByText("Nenhum aluno encontrado.")).toBeVisible();
 });
+
+async function openModule(page: Page, lessonsReady: Promise<void>) {
+  await page.route("http://127.0.0.1:3201/dashboard/modules/7/**", async route => {
+    const request = route.request();
+    if (request.method() !== "GET" || request.headers().authorization !== `Bearer ${access}`) {
+      return route.abort();
+    }
+    if (new URL(request.url()).pathname.endsWith("/lessons/")) {
+      await lessonsReady;
+      return route.fulfill({ json: [{ id: 11, name: "Aula inicial", order: 4, lesson_type: "live" }] });
+    }
+    return route.fulfill({ json: { id: 7, name: "Módulo teste", image: "/icons/icon-192.png" } });
+  });
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("/courses/modules/7");
+  const image = page.getByRole("img", { name: "Módulo teste" });
+  await expect(image).toHaveAttribute("src", "/icons/icon-192.png");
+  await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Adicionar aula" }).click();
+  return page.getByRole("dialog", { name: "Adicionar aula" });
+}
+
+test("mantém a ordem editada quando a lista de aulas chega e recalcula ao reabrir", async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  const dialog = await openModule(page, ready);
+  const order = dialog.getByRole("spinbutton");
+  await order.fill("8");
+  release();
+  await expect(page.getByText("Aula inicial", { exact: true })).toBeVisible();
+  await expect(order).toHaveValue("8");
+  await dialog.getByRole("button", { name: "Fechar modal" }).click();
+  await page.getByRole("button", { name: "Adicionar aula" }).click();
+  await expect(order).toHaveValue("5");
+});
+
+test("mantém a prévia ativa e libera as URLs ao substituir e fechar", async ({ page }) => {
+  const dialog = await openModule(page, Promise.resolve());
+  await dialog.getByPlaceholder("Nome da aula").fill("Rascunho");
+  await dialog.getByRole("button", { name: "Proxima" }).click();
+  const input = dialog.locator('input[type="file"]').last();
+  const video = dialog.locator("video");
+  async function select(name: string) {
+    const previous = await video.count() ? await video.getAttribute("src") : null;
+    await input.setInputFiles({ name, mimeType: "video/mp4", buffer: Buffer.from(name) });
+    await expect(video).toHaveAttribute("src", /^blob:/);
+    if (previous) await expect(video).not.toHaveAttribute("src", previous);
+    return (await video.getAttribute("src"))!;
+  }
+  const readable = (url: string) => page.evaluate(async value => {
+    try {
+      return await (await fetch(value)).text();
+    } catch {
+      return null;
+    }
+  }, url);
+  const first = await select("um.mp4");
+  await expect.poll(() => readable(first)).toBe("um.mp4");
+  const second = await select("dois.mp4");
+  await expect.poll(() => readable(first)).toBeNull();
+  await expect.poll(() => readable(second)).toBe("dois.mp4");
+  await dialog.getByRole("button", { name: "Fechar modal" }).click();
+  await expect.poll(() => readable(second)).toBeNull();
+});

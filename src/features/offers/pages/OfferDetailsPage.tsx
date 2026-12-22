@@ -295,13 +295,6 @@ export function OfferDetailsPage({ offerId }: OfferDetailsPageProps) {
   const [formState, setFormState] = useState<OfferEditFormState | null>(null);
   const [errors, setErrors] = useState<OfferEditErrors>({});
 
-  useEffect(() => {
-    if (data && !isEditing) {
-      setFormState(createFormState(data));
-      setErrors({});
-    }
-  }, [data, isEditing]);
-
   const campaignOptions = useMemo(() => campaigns ?? [], [campaigns]);
   const courseOptions = useMemo(() => Array.from(new Map([
     ...(data?.courses ?? []), ...(courses ?? []),

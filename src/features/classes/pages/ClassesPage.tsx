@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getClassName } from "@/features/classes/utils/className";
@@ -313,7 +314,7 @@ export function ClassesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       {item.language_icon_url ? (
-                        <img
+                        <Image unoptimized loading="eager" width={48} height={48}
                           src={item.language_icon_url}
                           alt={getClassName(item)}
                           className="h-12 w-12 rounded-2xl border border-border object-cover"
@@ -842,13 +843,13 @@ function DateField({
     return { year: baseDate.getFullYear(), month: baseDate.getMonth() };
   });
 
-  useEffect(() => {
-    if (!selectedDate) return;
-    setVisibleMonth({
-      year: selectedDate.getFullYear(),
-      month: selectedDate.getMonth(),
-    });
-  }, [value]);
+  const [previousValue, setPreviousValue] = useState(value);
+  if (previousValue !== value) {
+    setPreviousValue(value);
+    if (selectedDate) {
+      setVisibleMonth({ year: selectedDate.getFullYear(), month: selectedDate.getMonth() });
+    }
+  }
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {

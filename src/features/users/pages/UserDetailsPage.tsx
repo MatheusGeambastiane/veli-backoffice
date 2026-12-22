@@ -1,7 +1,8 @@
 "use client";
 
+import { useFilePreview } from "@/shared/hooks/useFilePreview";
+import Image from "next/image";
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -181,8 +182,7 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
   const [addressForm, setAddressForm] = useState<AddressFormState>(DEFAULT_ADDRESS_FORM);
   const [teacherForm, setTeacherForm] = useState<TeacherFormState>(DEFAULT_TEACHER_FORM);
   const [studentForm, setStudentForm] = useState<StudentFormState>(DEFAULT_STUDENT_FORM);
-  const [profilePicPreview, setProfilePicPreview] = useState<string | null>(null);
-  const [profilePicFile, setProfilePicFile] = useState<File | null>(null);
+  const [profilePicFile, setProfilePicFile, profilePicPreview] = useFilePreview();
   const profilePicInputRef = useRef<HTMLInputElement | null>(null);
 
   const fullName = useMemo(() => {
@@ -193,7 +193,13 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
   const authenticatedRole = authenticatedUser?.role?.toLowerCase();
   const canManageSystem = authenticatedRole === "administrative" || authenticatedRole === "manager";
 
-  useEffect(() => {
+  const [syncedUser, setSyncedUser] = useState<typeof data>(undefined);
+  if (data && !isEditing && syncedUser !== data) {
+    setSyncedUser(data);
+    resetUserForms();
+  }
+
+  function resetUserForms() {
     if (!data) return;
     setPersonalForm({
       username: data.username ?? "",
@@ -214,11 +220,6 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
       state: data.address?.state ?? "",
       country: data.address?.country ?? "",
     });
-    if (profilePicPreview?.startsWith("blob:")) {
-      URL.revokeObjectURL(profilePicPreview);
-    }
-    setProfilePicPreview(data.profile_pic ?? null);
-    setProfilePicFile(null);
 
     if (data.teacher_profile) {
       setTeacherForm({
@@ -243,7 +244,7 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
     } else {
       setStudentForm(DEFAULT_STUDENT_FORM);
     }
-  }, [data]);
+  }
 
   const profileTabLabel =
     data?.role === "teacher"
@@ -259,54 +260,8 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
     setActiveTab("personal");
     setHasCopiedPassword(false);
     resetPassword.reset();
-    setPersonalForm({
-      username: data.username ?? "",
-      email: data.email ?? "",
-      first_name: data.first_name ?? "",
-      last_name: data.last_name ?? "",
-      cpf: data.cpf ?? "",
-      date_of_birth: data.date_of_birth ?? "",
-      gender: normalizeGenderCode(data.gender),
-      role: normalizeRoleCode(data.role),
-    });
-    setAddressForm({
-      zip_code: data.address?.zip_code ?? "",
-      street: data.address?.street ?? "",
-      address_number: data.address?.address_number ?? "",
-      neighborhood: data.address?.neighborhood ?? "",
-      city: data.address?.city ?? "",
-      state: data.address?.state ?? "",
-      country: data.address?.country ?? "",
-    });
-    if (profilePicPreview?.startsWith("blob:")) {
-      URL.revokeObjectURL(profilePicPreview);
-    }
-    setProfilePicPreview(data.profile_pic ?? null);
+    resetUserForms();
     setProfilePicFile(null);
-
-    if (data.teacher_profile) {
-      setTeacherForm({
-        profileId: data.teacher_profile.id,
-        hourly_rate: data.teacher_profile.hourly_rate ?? "",
-        bio: data.teacher_profile.bio ?? "",
-        cnpj: data.teacher_profile.cnpj ?? "",
-        langLevelIds: data.teacher_profile.lang_levels.map((level) => level.id),
-      });
-    } else {
-      setTeacherForm(DEFAULT_TEACHER_FORM);
-    }
-
-    if (data.student_profile) {
-      const ids = data.student_profile.languages.map((language) => language.id);
-      setStudentForm({
-        profileId: data.student_profile.id,
-        bio: data.student_profile.bio ?? "",
-        languageIds: ids,
-        languageIdsText: ids.join(", "),
-      });
-    } else {
-      setStudentForm(DEFAULT_STUDENT_FORM);
-    }
   };
 
   const handleSave = async () => {
@@ -344,6 +299,7 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
         });
       }
 
+      setProfilePicFile(null);
       setIsEditing(false);
       setActiveTab("personal");
     } catch (error) {
@@ -356,12 +312,8 @@ export function UserDetailsPage({ userId }: UserDetailsPageProps) {
   const handleProfilePicChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (profilePicPreview?.startsWith("blob:")) {
-      URL.revokeObjectURL(profilePicPreview);
-    }
-    const previewUrl = URL.createObjectURL(file);
     setProfilePicFile(file);
-    setProfilePicPreview(previewUrl);
+    event.target.value = "";
   };
 
   const handleResetPassword = async () => {
@@ -1297,7 +1249,7 @@ function ProfileAvatar({
         ].join(" ")}
         aria-label={isEditable ? "Alterar foto de perfil" : "Foto de perfil"}
       >
-        <img
+        <Image unoptimized loading="eager" fill
           src={resolvedSrc}
           alt={name}
           className="h-full w-full object-cover"
@@ -1384,7 +1336,7 @@ function LanguageIcon({
   }
 
   return (
-    <img
+    <Image unoptimized loading="eager" width={40} height={40}
       src={displayedSrc}
       alt={label}
       title={label}

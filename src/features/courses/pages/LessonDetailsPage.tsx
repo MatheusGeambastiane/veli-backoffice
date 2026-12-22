@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useFilePreview } from "@/shared/hooks/useFilePreview";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { FileText, Film, Pencil, Save } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
@@ -29,17 +30,31 @@ const LESSON_FILTERS: Array<{ label: string; value: LessonTypeFilter }> = [
   { label: "Ao vivo", value: "live" },
 ];
 
-export function LessonDetailsPage({ moduleId, lessonId }: LessonDetailsPageProps) {
+export function LessonDetailsPage(props: LessonDetailsPageProps) {
+  const [lessonTypeFilter, setLessonTypeFilter] = useState<LessonTypeFilter>("all");
+  return (
+    <LessonEditor
+      key={props.lessonId}
+      {...props}
+      lessonTypeFilter={lessonTypeFilter}
+      setLessonTypeFilter={setLessonTypeFilter}
+    />
+  );
+}
+
+function LessonEditor({
+  moduleId, lessonId, lessonTypeFilter, setLessonTypeFilter,
+}: LessonDetailsPageProps & {
+  lessonTypeFilter: LessonTypeFilter;
+  setLessonTypeFilter: (filter: LessonTypeFilter) => void;
+}) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editLessonName, setEditLessonName] = useState("");
   const [editExerciseId, setEditExerciseId] = useState<number | "">("");
-  const [editContentFile, setEditContentFile] = useState<File | null>(null);
-  const [editContentPreview, setEditContentPreview] = useState<string | null>(null);
+  const [editContentFile, setEditContentFile, editContentPreview] = useFilePreview();
   const [generateCaptionFromUpload, setGenerateCaptionFromUpload] = useState(true);
-  const [pdfPage, setPdfPage] = useState(1);
   const [isLiveContentOpen, setIsLiveContentOpen] = useState(false);
   const [isSupportExpanded, setIsSupportExpanded] = useState(false);
-  const [lessonTypeFilter, setLessonTypeFilter] = useState<LessonTypeFilter>("all");
   const isCaptionableUpload = Boolean(
     editContentFile &&
     (["video/mp4", "video/webm"].includes(editContentFile.type) ||
@@ -65,31 +80,14 @@ export function LessonDetailsPage({ moduleId, lessonId }: LessonDetailsPageProps
     [lessonTypeFilter, sortedLessons],
   );
 
-  useEffect(() => {
+  function toggleEdit() {
     if (!lessonDetails) return;
     setEditLessonName(lessonDetails.name);
     setEditExerciseId(lessonDetails.exercise?.id ?? "");
     setEditContentFile(null);
-    setEditContentPreview(null);
     setGenerateCaptionFromUpload(true);
-  }, [lessonDetails]);
-
-  useEffect(() => {
-    if (editContentFile) {
-      const url = URL.createObjectURL(editContentFile);
-      setEditContentPreview(url);
-      return () => URL.revokeObjectURL(url);
-    }
-    setEditContentPreview(null);
-    return undefined;
-  }, [editContentFile]);
-
-  useEffect(() => {
-    setIsEditMode(false);
-    setPdfPage(1);
-    setIsLiveContentOpen(false);
-    setIsSupportExpanded(false);
-  }, [lessonId]);
+    setIsEditMode(!isEditMode);
+  }
 
   const lessonTypeLabel = lessonDetails?.lesson_type === "asynchronous" ? "Assincrono" : "Ao vivo";
 
@@ -110,6 +108,7 @@ export function LessonDetailsPage({ moduleId, lessonId }: LessonDetailsPageProps
 
     try {
       await updateLesson.mutateAsync(formData);
+      setEditContentFile(null);
       setIsEditMode(false);
     } catch {
       // handled by mutation state
@@ -131,7 +130,7 @@ export function LessonDetailsPage({ moduleId, lessonId }: LessonDetailsPageProps
           <Button
             type="button"
             variant={isEditMode ? "ghost" : "default"}
-            onClick={() => setIsEditMode((current) => !current)}
+            onClick={toggleEdit}
             className="gap-2"
             disabled={!lessonDetails}
           >
