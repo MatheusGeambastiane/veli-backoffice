@@ -41,7 +41,10 @@ export type BillingSummaryTotals = {
   employee_payments_count: number;
   employee_payments_amount: number;
   total_expenses_amount: number;
-  caixa?: number;
+  pending_reconciliation_count?: number;
+  total_fees_amount?: number | null;
+  total_net_amount?: number | null;
+  caixa?: number | null;
   total_available_asaas?: number;
   asaas_balance_source?: string;
   asaas_balance_cached?: boolean;
@@ -69,7 +72,7 @@ export type AsaasStatusSummary = {
 export type BillingSummary = {
   period: BillingSummaryPeriod;
   totals: BillingSummaryTotals;
-  caixa?: number;
+  caixa?: number | null;
   total_available_asaas?: number;
   asaas_balance_source?: string;
   asaas_balance_cached?: boolean;

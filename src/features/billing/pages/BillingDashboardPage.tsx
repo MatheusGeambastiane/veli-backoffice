@@ -699,10 +699,8 @@ export function BillingDashboardPage() {
   const employeePayments = employeePaymentsData?.employee_payments ?? [];
   const bills = billsData?.results ?? [];
   const hasActiveFilter = !appliedParams.overview;
-  const cashAmount =
-    totals?.caixa ??
-    data?.caixa ??
-    (totals?.total_billed_amount ?? 0) - (totals?.total_expenses_amount ?? 0);
+  const pendingCount = totals?.pending_reconciliation_count ?? 0;
+  const cashAmount = pendingCount > 0 || totals?.caixa === null ? null : totals?.caixa ?? data?.caixa;
 
   function renderGatewayValues(kind: "balance" | "revenue") {
     if (!selectedGateways.length) return <span>Selecione um gateway para consultar.</span>;
@@ -751,10 +749,21 @@ export function BillingDashboardPage() {
   const metrics = [
     {
       title: "Caixa",
-      value: formatCurrency(cashAmount),
+      value: cashAmount == null ? "A conciliar" : formatCurrency(cashAmount),
       helperLabel: "Disponível nos gateways",
-      helperValue: renderGatewayValues("balance"),
-      helperTooltip: null,
+      helperValue: (
+        <>
+          {renderGatewayValues("balance")}
+          <span className="mt-2 block text-xs font-medium">
+            {pendingCount > 0
+              ? `Cobranças a conciliar: ${pendingCount}`
+              : totals?.total_fees_amount != null
+                ? `Taxas descontadas: ${formatCurrency(totals.total_fees_amount)}`
+                : "Taxas não informadas"}
+          </span>
+        </>
+      ),
+      helperTooltip: "Caixa = receita bruta em reais menos taxas e despesas do período. O saldo disponível é independente.",
       icon: HandCoins,
       cardClass:
         "border-teal-300 bg-card text-teal-950 hover:border-teal-400 [.dark_&]:hover:border-teal-500/25 hover:bg-teal-500/[0.04] [.dark_&]:border-teal-500/20 [.dark_&]:text-teal-50",
@@ -765,7 +774,7 @@ export function BillingDashboardPage() {
     {
       title: "Receita",
       value: formatCurrency(totals?.total_billed_amount),
-      helperLabel: "Total faturado por gateway",
+      helperLabel: "Total bruto por gateway",
       helperValue: renderGatewayValues("revenue"),
       helperTooltip: null,
       icon: CircleDollarSign,

@@ -72,3 +72,28 @@ test("autentica, consulta matrícula e filtra alunos ativos", async ({ page }) =
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page.getByText("Nenhum aluno encontrado.")).toBeVisible();
 });
+
+test("caixa usa o líquido da API e sinaliza tarifas desconhecidas", async ({ page }) => {
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  let settlement: Record<string, number | null> = { caixa: 173, total_fees_amount: 7 };
+  await page.route("**/dashboard/billing/summary/**", route => route.fulfill({
+    json: {
+      totals: { total_billed_amount: 200, total_expenses_amount: 20, ...settlement },
+      billed_amount_by_offer: [], asaas_status: [],
+    },
+  }));
+  await page.goto("/billing");
+  await expect(page.getByText("R$ 173,00", { exact: true })).toBeVisible();
+  await expect(page.getByText("Taxas descontadas: R$ 7,00")).toBeVisible();
+  await expect(page.getByText("R$ 200,00", { exact: true }).first()).toBeVisible();
+  settlement = { caixa: null, pending_reconciliation_count: 1 };
+  await page.reload();
+  await expect(page.getByText("Cobranças a conciliar: 1")).toBeVisible();
+  await expect(page.getByText("A conciliar", { exact: true })).toBeVisible();
+  settlement = {};
+  await page.reload();
+  await expect(page.getByText("A conciliar", { exact: true })).toBeVisible();
+  await expect(page.getByText("R$ 180,00", { exact: true })).toHaveCount(0);
+});
