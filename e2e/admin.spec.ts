@@ -169,3 +169,53 @@ test("Stripe separa saldo zero, pendente e indisponível", async ({ page }) => {
   await expect(page.locator("span").filter({ hasText: /^StripeIndisponível$/ }).first()).toBeVisible();
   await expect(page.getByText("A liberar: R$ 25,00")).toHaveCount(0);
 });
+
+test("despesa ignora Asaas e consulta Stripe por mês ou intervalo", async ({ page }) => {
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.route("**/dashboard/billing/summary/**", route => {
+    const query = new URL(route.request().url()).searchParams;
+    const month = query.get("month");
+    const [processing, standalone, total] = month === "2026-11" ? [7.75, 1.29, 9.04]
+      : month === "2026-12" ? [8.25, 1.38, 9.63]
+      : query.has("start_date") ? [0, 1.38, 1.38] : [16, 2.67, 18.67];
+    return route.fulfill({ json: {
+      totals: {
+        fees_by_gateway: { stripe: processing, abacatepay: 0, asaas: 99 },
+        total_fees_amount: processing, statement_fees: { stripe: standalone, abacatepay: 0 },
+        total_statement_fees: standalone, expenses_after_statement_fees: total,
+        stripe_period_fees: { processing, standalone, total }, total_expenses_amount: 0,
+      },
+      billed_amount_by_offer: [], asaas_status: [],
+    } });
+  });
+  await page.goto("/billing");
+  const expenses = page.getByText("Despesa", { exact: true }).locator("../../..");
+  await expect(expenses).toContainText("Extrato Stripe no período: R$ 18,67");
+  await expect(expenses).not.toContainText("Asaas");
+  const filter = page.getByRole("button", { name: "Filtro", exact: true });
+  const apply = page.getByRole("button", { name: "Aplicar", exact: true });
+  for (const [month, total] of [["2026-11", "9,04"], ["2026-12", "9,63"]]) {
+    await filter.click();
+    await page.locator("#desktop-billing-month").fill(month);
+    const request = page.waitForRequest(req => req.url().includes("/billing/summary/"));
+    await apply.click();
+    const query = new URL((await request).url()).searchParams;
+    expect(query.get("month")).toBe(month);
+    expect(query.get("include_statement_fees")).toBe("true");
+    expect(query.has("start_date")).toBe(false);
+    await expect(expenses).toContainText("Extrato Stripe no período: R$ " + total);
+    await expect(expenses).not.toContainText("Asaas");
+  }
+  await filter.click();
+  await page.getByRole("button", { name: "2026-12-02", exact: true }).click();
+  await page.getByRole("button", { name: "2026-12-03", exact: true }).click();
+  const request = page.waitForRequest(req => req.url().includes("/billing/summary/"));
+  await apply.click();
+  const query = new URL((await request).url()).searchParams;
+  expect(query.has("month")).toBe(false);
+  expect(query.get("start_date")).toBe("2026-12-02");
+  expect(query.get("end_date")).toBe("2026-12-03");
+  await expect(expenses).toContainText("Extrato Stripe no período: R$ 1,38");
+});
