@@ -710,6 +710,7 @@ export function BillingDashboardPage() {
   const hasActiveFilter = !appliedParams.overview;
   const pendingCount = totals?.pending_reconciliation_count ?? 0;
   const statement = totals?.statement_fees;
+  const stripeFees = totals?.stripe_period_fees;
   const incomplete = pendingCount > 0 || (statement && totals?.total_statement_fees == null);
   const cashAmount = incomplete ? null : statement
     ? totals.cash_after_statement_fees
@@ -827,10 +828,10 @@ export function BillingDashboardPage() {
       helperValue: (
         <span className="block space-y-1">
           <span className="block">Contas e pagamentos: {formatCurrency(totals?.total_expenses_amount)}</span>
-          {(["stripe", "abacatepay", "asaas"] as const).map((gateway) => {
+          {(["stripe", "abacatepay"] as const).map((gateway) => {
             const fee = totals?.fees_by_gateway?.[gateway];
             if (fee === undefined) return null;
-            const name = { stripe: "Stripe", abacatepay: "AbacatePay", asaas: "Asaas" }[gateway];
+            const name = gateway === "stripe" ? "Stripe" : "AbacatePay";
             return (
               <span key={gateway} className="block">
                 Taxas {name}: {fee === null ? "A conciliar" : formatCurrency(fee)}
@@ -848,6 +849,15 @@ export function BillingDashboardPage() {
                     ? "A conciliar" : formatCurrency(statement[gateway])}
                 </span>
               ))}
+              {stripeFees && (
+                <span className="block border-t border-current/20 pt-1">
+                  Extrato Stripe no período: {stripeFees.total == null ? "A conciliar" : formatCurrency(stripeFees.total)}
+                  <span className="block text-xs font-normal">
+                    Processamento {stripeFees.processing == null ? "a conciliar" : formatCurrency(stripeFees.processing)}
+                    {" · "}Avulsas {stripeFees.standalone == null ? "a conciliar" : formatCurrency(stripeFees.standalone)}
+                  </span>
+                </span>
+              )}
               {totals.total_statement_fees == null && (
                 <span className="block text-xs font-normal">Conciliação do extrato incompleta.</span>
               )}
@@ -857,7 +867,7 @@ export function BillingDashboardPage() {
           )}
         </span>
       ),
-      helperTooltip: "As taxas de processamento seguem a data do pagamento. As tarifas avulsas seguem a data do lançamento no extrato.",
+      helperTooltip: "O extrato Stripe usa a data do lançamento e serve para conferência. A despesa considera o processamento das cobranças pagas e as avulsas do período uma única vez.",
       icon: Wallet,
       cardClass:
         "border-rose-300 bg-card text-rose-950 hover:border-rose-400 [.dark_&]:hover:border-rose-500/25 hover:bg-rose-500/[0.04] [.dark_&]:border-rose-500/20 [.dark_&]:text-rose-50",
@@ -895,8 +905,14 @@ export function BillingDashboardPage() {
         .join(" / ") || "Filtro aplicado"
     : "Visao geral";
 
+  function handleMonthChange(value: string) {
+    setMonth(value);
+    setStartDate("");
+    setEndDate("");
+  }
+
   function handleUseCurrentMonth() {
-    setMonth(currentMonth);
+    handleMonthChange(currentMonth);
   }
 
   function handleApplyFilters() {
@@ -907,7 +923,7 @@ export function BillingDashboardPage() {
 
     setFilterError(null);
     setAppliedParams({
-      month: month || undefined,
+      month: startDate || endDate ? undefined : month || undefined,
       start_date: startDate || undefined,
       end_date: endDate || undefined,
     });
@@ -1085,7 +1101,7 @@ export function BillingDashboardPage() {
                   endDate={endDate}
                   filterError={filterError}
                   hasActiveFilter={hasActiveFilter}
-                  onMonthChange={setMonth}
+                  onMonthChange={handleMonthChange}
                   onStartDateChange={setStartDate}
                   onEndDateChange={setEndDate}
                   onUseCurrentMonth={handleUseCurrentMonth}
@@ -1110,7 +1126,7 @@ export function BillingDashboardPage() {
                     endDate={endDate}
                     filterError={filterError}
                     hasActiveFilter={hasActiveFilter}
-                    onMonthChange={setMonth}
+                    onMonthChange={handleMonthChange}
                     onStartDateChange={setStartDate}
                     onEndDateChange={setEndDate}
                     onUseCurrentMonth={handleUseCurrentMonth}
@@ -1724,7 +1740,7 @@ function FilterPanel({
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-foreground">Filtrar periodo</p>
-          <p className="text-xs text-muted-foreground">Mes e intervalo de datas</p>
+          <p className="text-xs text-muted-foreground">Escolha o mês ou selecione um intervalo de datas.</p>
         </div>
         <button
           type="button"
@@ -1911,6 +1927,7 @@ function CalendarMonth({
           return (
             <button
               key={dateKey}
+              aria-label={dateKey}
               type="button"
               onClick={() => onSelectDate(date)}
               className={cn(

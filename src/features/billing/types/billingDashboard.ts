@@ -49,6 +49,11 @@ export type BillingSummaryTotals = {
   statement_matched_count?: number;
   statement_fees?: Record<"stripe" | "abacatepay", number | null>;
   total_statement_fees?: number | null;
+  stripe_period_fees?: {
+    processing: number | null;
+    standalone: number | null;
+    total: number | null;
+  };
   expenses_after_statement_fees?: number | null;
   cash_after_statement_fees?: number | null;
   total_net_amount?: number | null;
