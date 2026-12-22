@@ -38,7 +38,7 @@ export const billingApi = {
     return httpClient.get<GatewayMetrics>(`/dashboard/billing/gateway-metrics/?${searchParams}`);
   },
   summary: (params: BillingSummaryParams) => {
-    const searchParams = new URLSearchParams();
+    const searchParams = new URLSearchParams({ include_statement_fees: "true" });
 
     if (params.overview) {
       searchParams.set("overview", "true");

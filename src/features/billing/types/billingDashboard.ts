@@ -46,6 +46,11 @@ export type BillingSummaryTotals = {
   total_fees_amount?: number | null;
   fees_by_gateway?: Partial<Record<BillingGateway, number | null>>;
   total_expenses_with_fees?: number | null;
+  statement_matched_count?: number;
+  statement_fees?: Record<"stripe" | "abacatepay", number | null>;
+  total_statement_fees?: number | null;
+  expenses_after_statement_fees?: number | null;
+  cash_after_statement_fees?: number | null;
   total_net_amount?: number | null;
   caixa?: number | null;
   total_available_asaas?: number;
