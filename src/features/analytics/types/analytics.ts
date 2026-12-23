@@ -42,6 +42,14 @@ export type AnalyticsResponse = {
   top_lessons: RankedItem[];
   top_offers: RankedItem[];
   top_students: Array<{ user_id: number; name: string; total: number }>;
+  checkout_journeys?: {
+    steps: Array<{ step: string; label: string; total: number }>;
+    paid_orders: number;
+    matched_orders: number;
+    without_browser_event: number;
+    browser_only: number;
+    error_kinds: Record<string, number>;
+  } | null;
   funnel: Array<{ step: string; label: string; total: number; dropoff: number }>;
   errors: AnalyticsError[];
   placement_test: {
