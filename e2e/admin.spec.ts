@@ -72,3 +72,23 @@ test("autentica, consulta matrícula e filtra alunos ativos", async ({ page }) =
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page.getByText("Nenhum aluno encontrado.")).toBeVisible();
 });
+
+test("distingue jornadas, pedidos pagos e histórico de sessões", async ({ page }) => {
+  await page.route("**/dashboard/analytics/**", route => route.fulfill({ json: {
+    histogram: [], origins: [], top_pages: [], top_offers: [], errors: [],
+    placement_test: { recent_leads: [], started: 0, leads: 0, completed: 0, abandoned_after_lead: 0, converted: 0 },
+    funnel: [{ step: "account", label: "Conta", total: 9, dropoff: 7 }],
+    checkout_journeys: {
+      steps: [{ step: "selection", label: "Seleção", total: 4 }, { step: "ready", label: "Seleção válida", total: 3 }],
+      paid_orders: 2, matched_orders: 1, without_browser_event: 1, browser_only: 0, error_kinds: { webview: 1 },
+    },
+  } }));
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("/analytics");
+  await expect(page.getByText("75% da etapa anterior")).toBeVisible();
+  await expect(page.getByText("Conciliação por pedido")).toBeVisible();
+  await expect(page.getByText("Sessões por etapa")).toBeVisible();
+  await expect(page.getByText(/pararam/)).toHaveCount(0);
+});

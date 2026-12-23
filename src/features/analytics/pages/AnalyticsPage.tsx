@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowDownRight,
   Clock3,
   Check,
   Copy,
@@ -150,13 +149,14 @@ export function AnalyticsPage() {
   const [selectedErrorId, setSelectedErrorId] = useState<string | null>(null);
   const { data, isLoading, error } = useAnalytics(source, period);
   const selectedError = data?.errors.find((item) => item.event_id === selectedErrorId);
+  const report = data?.checkout_journeys;
   const stats = data?.big_numbers;
   const cards = [
     { label: "Acessos", value: stats ? number.format(stats.total_accesses) : "-", icon: Eye },
     { label: source === "student" ? "Alunos ativos" : "Sessões", value: stats ? number.format(source === "student" ? stats.unique_users : stats.unique_sessions) : "-", icon: source === "student" ? UserRound : UsersRound },
     { label: "Tempo médio", value: stats ? formatDuration(stats.average_duration_seconds) : "-", icon: Clock3 },
     { label: "Cliques para contratar", value: stats ? number.format(stats.offer_clicks) : "-", icon: MousePointerClick },
-    { label: "Conversão", value: stats ? `${stats.conversion_rate.toLocaleString("pt-BR")}%` : "-", icon: Route },
+    { label: "Conversão no navegador", value: stats ? `${stats.conversion_rate.toLocaleString("pt-BR")}%` : "-", icon: Route },
     { label: "Erros", value: stats ? number.format(stats.errors) : "-", icon: AlertTriangle, danger: Boolean(stats?.errors) },
   ];
 
@@ -199,7 +199,50 @@ export function AnalyticsPage() {
           <Card><CardHeader><CardTitle className="text-base">{source === "student" ? "Ofertas mais visitadas" : "Ofertas visualizadas"}</CardTitle></CardHeader><CardContent><RankList items={data.top_offers} /></CardContent></Card>
         </div>
 
-        {source === "student" ? <Card><CardHeader><CardTitle className="text-base">Alunos com mais acessos</CardTitle></CardHeader><CardContent><RankList items={data.top_students.map((item) => ({ label: item.name, total: item.total }))} /></CardContent></Card> : <Card><CardHeader><CardTitle className="text-base">Funil de contratação</CardTitle></CardHeader><CardContent><div className="grid gap-2 md:grid-cols-3 xl:grid-cols-6">{data.funnel.map((step, index) => <div key={step.step} className="relative rounded-lg border border-border bg-muted/25 p-4"><p className="text-xs font-medium text-muted-foreground">{index + 1}. {step.label}</p><p className="mt-3 text-2xl font-semibold tabular-nums">{number.format(step.total)}</p>{step.dropoff > 0 ? <p className="mt-2 flex items-center gap-1 text-xs text-destructive"><ArrowDownRight className="size-3.5" />{number.format(step.dropoff)} pararam</p> : <p className="mt-2 text-xs text-muted-foreground">Sem abandono</p>}</div>)}</div></CardContent></Card>}
+        {source === "student" ? <Card><CardHeader><CardTitle className="text-base">Alunos com mais acessos</CardTitle></CardHeader><CardContent><RankList items={data.top_students.map((item) => ({ label: item.name, total: item.total }))} /></CardContent></Card> : <>
+          {report && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Jornadas de checkout</CardTitle>
+                <p className="text-sm text-muted-foreground">Somente jornadas com as etapas anteriores registradas em ordem no período. Retomadas diretas e dados antigos ficam fora desta sequência.</p>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                  {report.steps.map(({ step, label, total }, index) => {
+                    const previous = report.steps[index - 1]?.total;
+                    return (
+                      <li key={step} className="rounded-lg border bg-muted/25 p-3">
+                        <p className="text-sm">{index + 1}. {label}</p>
+                        <strong className="text-xl tabular-nums">{number.format(total)}</strong>
+                        {previous > 0 && <p className="text-xs text-muted-foreground">{(100 * total / previous).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% da etapa anterior</p>}
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="border-t pt-4 text-sm">
+                  <h3 className="font-semibold">Conciliação por pedido</h3>
+                  <p>Primeira cobrança paga no período, inclusive fora do funil e sem renovações.</p>
+                  <p className="mt-2">Pagos <b>{report.paid_orders}</b> · Com retorno registrado <b>{report.matched_orders}</b> · Sem evento do navegador <b>{report.without_browser_event}</b> · Evento sem confirmação no período <b>{report.browser_only}</b></p>
+                </div>
+                <div className="text-sm">
+                  <h3 className="font-semibold">Erros registrados, incluindo revisados</h3>
+                  {Object.entries({ application: "Aplicação", request: "API", auth: "Autenticação", validation: "Validação", webview: "Navegador Android incorporado" }).map(([key, label]) => (
+                    <span key={key} className="mr-4 inline-block">{label} <b>{report.error_kinds[key] ?? 0}</b></span>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Sessões por etapa</CardTitle>
+              <p className="text-sm text-muted-foreground">Histórico de contagens independentes. Uma sessão pode começar em qualquer etapa.</p>
+            </CardHeader>
+            <CardContent className="grid gap-2 md:grid-cols-3 xl:grid-cols-6">
+              {data.funnel.map(step => <div key={step.step} className="rounded-lg border p-3"><p className="text-xs">{step.label}</p><strong>{number.format(step.total)}</strong></div>)}
+            </CardContent>
+          </Card>
+        </>}
 
         {source === "site" ? <Card><CardHeader className="flex-row items-center justify-between"><CardTitle className="text-base">Teste de nível e conversão dos leads</CardTitle><Link href="/analytics/leads" className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium transition hover:bg-accent">Ver todos os leads</Link></CardHeader><CardContent className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{[
           ["Iniciaram", data.placement_test.started],
