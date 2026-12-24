@@ -1,5 +1,6 @@
 "use client";
 
+import { ClassCalendar } from "@/features/dashboard/components/ClassCalendar";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -93,50 +94,10 @@ function formatShortMonth(value: string) {
   return date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
 }
 
-function formatMonthLabel(year: number, month: number) {
-  return new Date(year, month, 1).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function buildWeekDays(referenceDate: Date) {
-  const dayOfWeek = referenceDate.getDay();
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const startOfWeek = new Date(referenceDate);
-  startOfWeek.setHours(0, 0, 0, 0);
-  startOfWeek.setDate(referenceDate.getDate() + mondayOffset);
-
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(startOfWeek);
-    date.setDate(startOfWeek.getDate() + index);
-    return date;
-  });
-}
-
-function getDayKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function isSameDay(a: Date, b: Date) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
 function getClassLabel(item: DashboardClass) {
   const lessonName = item.lesson?.name ?? "Aula";
   const courseName = item.student_class?.course_name ?? "Turma";
   return `${lessonName} · ${courseName}`;
-}
-
-function getTeacherLabel(item: DashboardClass) {
-  return item.student_class?.teacher_name?.trim() || null;
 }
 
 export function DashboardPage() {
@@ -160,7 +121,6 @@ export function DashboardPage() {
   const nextClass = data?.next_class ?? null;
   const nextClassroomLink =
     nextClass?.student_class?.classroom_link || nextClass?.classroom_link || null;
-  const weekCalendar = data?.week_calendar ?? [];
   const activeClasses = data?.students_by_active_class ?? [];
   const offerBilling = data?.billed_amount_by_offer ?? [];
   const campaignBilling = data?.billed_amount_by_campaign ?? [];
@@ -169,42 +129,6 @@ export function DashboardPage() {
     () => dashboardGreetings[greetingIndex].replace("{user}", displayName),
     [displayName, greetingIndex],
   );
-  const weekReferenceDate = useMemo(() => {
-    const firstEventDate = weekCalendar[0]?.scheduled_datetime
-      ? new Date(weekCalendar[0].scheduled_datetime)
-      : new Date();
-    return Number.isNaN(firstEventDate.getTime()) ? new Date() : firstEventDate;
-  }, [weekCalendar]);
-  const visibleWeekDays = useMemo(() => buildWeekDays(weekReferenceDate), [weekReferenceDate]);
-  const [selectedWeekDayKey, setSelectedWeekDayKey] = useState<string | null>(null);
-  const eventsByDay = useMemo(() => {
-    return weekCalendar.reduce(
-      (acc, event) => {
-        const date = new Date(event.scheduled_datetime);
-        if (Number.isNaN(date.getTime())) return acc;
-        const key = getDayKey(date);
-        acc[key] = acc[key] ?? [];
-        acc[key].push(event);
-        return acc;
-      },
-      {} as Record<string, DashboardClass[]>,
-    );
-  }, [weekCalendar]);
-  const effectiveSelectedDayKey = useMemo(() => {
-    if (selectedWeekDayKey) return selectedWeekDayKey;
-    const todayKey = getDayKey(new Date());
-    if (visibleWeekDays.some((date) => getDayKey(date) === todayKey)) {
-      return todayKey;
-    }
-    return visibleWeekDays[0] ? getDayKey(visibleWeekDays[0]) : null;
-  }, [selectedWeekDayKey, visibleWeekDays]);
-  const selectedDayEvents = effectiveSelectedDayKey
-    ? (eventsByDay[effectiveSelectedDayKey] ?? [])
-    : [];
-  const selectedDayDate = effectiveSelectedDayKey
-    ? (visibleWeekDays.find((date) => getDayKey(date) === effectiveSelectedDayKey) ?? null)
-    : null;
-
   useEffect(() => {
     let currentIndex = 0;
     let deleting = false;
@@ -234,25 +158,6 @@ export function DashboardPage() {
     timeoutId = setTimeout(tick, 120);
     return () => clearTimeout(timeoutId);
   }, [greetingText]);
-
-  useEffect(() => {
-    if (!visibleWeekDays.length) {
-      setSelectedWeekDayKey(null);
-      return;
-    }
-
-    const selectedStillVisible = selectedWeekDayKey
-      ? visibleWeekDays.some((date) => getDayKey(date) === selectedWeekDayKey)
-      : false;
-
-    if (!selectedStillVisible) {
-      const todayKey = getDayKey(new Date());
-      const fallbackKey = visibleWeekDays.some((date) => getDayKey(date) === todayKey)
-        ? todayKey
-        : getDayKey(visibleWeekDays[0]);
-      setSelectedWeekDayKey(fallbackKey);
-    }
-  }, [selectedWeekDayKey, visibleWeekDays]);
 
   useEffect(() => {
     setHasCopiedNextClassLink(false);
@@ -388,6 +293,8 @@ export function DashboardPage() {
           Não foi possível carregar os dados do dashboard. Tente novamente.
         </div>
       )}
+
+      <ClassCalendar />
 
       {isManager && (
         <div className="hidden gap-6 md:grid xl:grid-cols-12">
@@ -560,165 +467,6 @@ export function DashboardPage() {
                   </a>
                 )}
               </div>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-border/80 bg-card p-5 sm:p-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h3 className="text-base font-semibold text-foreground">Calendário da semana</h3>
-              <span className="w-fit rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
-                7 dias
-              </span>
-            </div>
-            <div className="mt-4 space-y-4">
-              {weekCalendar.length === 0 && !isLoading && (
-                <p className="text-sm text-muted-foreground">Nenhuma aula programada na semana.</p>
-              )}
-              {weekCalendar.length > 0 && (
-                <div className="space-y-4">
-                  <p className="text-sm font-semibold capitalize text-foreground">
-                    {formatMonthLabel(
-                      weekReferenceDate.getFullYear(),
-                      weekReferenceDate.getMonth(),
-                    )}
-                  </p>
-
-                  <div className="grid grid-cols-7 gap-1 text-[11px] font-semibold text-muted-foreground">
-                    {["Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom"].map((label) => (
-                      <div key={label} className="text-center">
-                        {label}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {visibleWeekDays.map((date) => {
-                      const dayKey = getDayKey(date);
-                      const dayEvents = eventsByDay[dayKey] ?? [];
-                      const visibleEvents = dayEvents.slice(0, 2);
-                      const isToday = isSameDay(date, new Date());
-                      const isSelected = effectiveSelectedDayKey === dayKey;
-
-                      return (
-                        <button
-                          key={dayKey}
-                          type="button"
-                          onClick={() => setSelectedWeekDayKey(dayKey)}
-                          className={cn(
-                            "flex min-h-[96px] flex-col gap-1 rounded-xl border border-border bg-background p-1.5 text-left transition-colors",
-                            isToday && "border-primary/40 bg-primary/[0.03]",
-                            isSelected && "border-primary bg-primary/[0.06] shadow-sm",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "text-[11px] font-semibold text-muted-foreground",
-                              isToday && "text-primary",
-                              isSelected && "text-primary",
-                            )}
-                          >
-                            {date.getDate()}
-                          </span>
-                          <div className="flex flex-1 flex-col gap-0.5">
-                            {visibleEvents.map((event) => {
-                              const isLive = event.lesson.lesson_type === "live";
-                              return (
-                                <div
-                                  key={event.id}
-                                  className={cn(
-                                    "truncate rounded-md px-1.5 py-0.5 text-[9px] font-semibold",
-                                    isLive
-                                      ? "bg-blue-100 text-blue-800"
-                                      : "bg-emerald-100 text-emerald-800",
-                                  )}
-                                  title={[
-                                    `${formatDateTime(event.scheduled_datetime)} - ${getClassLabel(event)}`,
-                                    getTeacherLabel(event),
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" - ")}
-                                >
-                                  {getClassLabel(event)}
-                                </div>
-                              );
-                            })}
-                            {dayEvents.length > 2 && (
-                              <div className="truncate rounded-md px-1.5 py-0.5 text-[9px] font-semibold text-primary">
-                                +{dayEvents.length - 2} mais
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="rounded-2xl border border-border/70 bg-background p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-foreground">
-                        {selectedDayDate
-                          ? `Aulas de ${selectedDayDate.toLocaleDateString("pt-BR", {
-                              weekday: "long",
-                              day: "2-digit",
-                              month: "2-digit",
-                            })}`
-                          : "Aulas do dia"}
-                      </p>
-                      {selectedDayDate && (
-                        <span className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground">
-                          {selectedDayEvents.length} aula{selectedDayEvents.length === 1 ? "" : "s"}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-3 space-y-2">
-                      {selectedDayEvents.length === 0 && (
-                        <p className="text-sm text-muted-foreground">
-                          Nenhuma aula programada para este dia.
-                        </p>
-                      )}
-                      {selectedDayEvents.map((event) => {
-                        const teacherName = getTeacherLabel(event);
-
-                        return (
-                          <div
-                            key={event.id}
-                            className="rounded-xl border border-border/60 bg-card px-3 py-2"
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <p className="text-sm font-medium text-foreground">
-                                  {getClassLabel(event)}
-                                </p>
-                                {teacherName ? (
-                                  <p className="mt-1 text-xs text-muted-foreground">
-                                    {teacherName}
-                                  </p>
-                                ) : null}
-                              </div>
-                              <span className="whitespace-nowrap text-xs font-semibold text-primary">
-                                {new Date(event.scheduled_datetime).toLocaleTimeString("pt-BR", {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {lessonTypeLabel[event.lesson.lesson_type]}
-                            </p>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-              {isLoading && (
-                <div className="space-y-2">
-                  <div className="h-16 animate-pulse rounded-2xl bg-muted" />
-                  <div className="h-16 animate-pulse rounded-2xl bg-muted" />
-                </div>
-              )}
             </div>
           </div>
         </div>
