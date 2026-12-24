@@ -28,6 +28,13 @@ export function monthDays(month: string) {
   return Array.from({ length: count }, (_, i) => month + "-" + String(i + 1).padStart(2, "0"));
 }
 
+// DRF renders date fields as DD/MM/YYYY. Compare civil dates without a UTC conversion.
+function classDate(value: string) {
+  const key = value.trim().replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) throw new Error("Data de turma inválida");
+  return key;
+}
+
 async function activeClasses() {
   const items = new Map<number, StudentClass>();
   for (let page = 1; ; page++) {
@@ -37,7 +44,13 @@ async function activeClasses() {
       is_active: "true",
     });
     const previous = items.size;
-    for (const item of results) items.set(item.id, item);
+    for (const item of results) {
+      items.set(item.id, {
+        ...item,
+        start_date: classDate(item.start_date),
+        finish_date: classDate(item.finish_date),
+      });
+    }
     if (!next && items.size === count) return [...items.values()].filter((item) => item.is_active);
     if (!next || items.size === previous || items.size >= count)
       throw new Error("Lista de turmas incompleta");

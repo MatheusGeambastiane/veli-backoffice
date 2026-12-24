@@ -80,7 +80,10 @@ for (const width of [390, 1440]) {
     await page.clock.setFixedTime(new Date("2024-01-02T01:00:00Z"));
     const group = {
       id: 1, course_name: "Inglês A1", teacher_full_name: "Ana Teste", total_students: 0,
-      start_date: "2024-01-08", finish_date: "2024-01-15", days_of_week: ["Monday"],
+      // Production DRF returns Brazilian dates. Also cover ISO responses.
+      start_date: width === 390 ? "08/01/2024" : "2024-01-08",
+      finish_date: width === 390 ? "15/01/2024" : "2024-01-15",
+      days_of_week: ["Monday"],
       time: "08:00:00", is_active: true,
     };
     await page.route("**/dashboard/student-classes/summary/", route => route.fulfill({ json: {} }));
