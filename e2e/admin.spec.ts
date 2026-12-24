@@ -145,3 +145,37 @@ for (const width of [390, 1440]) {
     await expect(button("segunda-feira, 1 de janeiro")).toHaveAttribute("aria-pressed", "true");
   });
 }
+
+test.describe("Datas das turmas em Salvador", () => {
+  test.use({ timezoneId: "America/Bahia" });
+
+  test("mantém o período civil no resumo e nos detalhes", async ({ page }) => {
+    const group = {
+      student_class_id: 9, course_name: "Francês A1", teacher_name: "Prof. Teste",
+      start_date: "2027-01-11", finish_date: "2028-02-13", time: "09:00:00", students_count: 0,
+    };
+    await page.route("**/dashboard/student-classes/summary/", route => route.fulfill({
+      json: { students_by_active_class: [
+        group,
+        { ...group, student_class_id: 1, course_name: "Inglês A1", start_date: "2027-01-12" },
+      ] },
+    }));
+    await page.route("**/dashboard/student-classes/?*", route => route.fulfill({
+      json: { count: 0, results: [], next: null },
+    }));
+    await page.route("**/dashboard/student-classes/9/", route => route.fulfill({
+      json: {
+        ...group, id: 9, course: 1, days_of_week: ["Monday"], is_active: true,
+        start_date: "11/01/2027", finish_date: "13/02/2028",
+      },
+    }));
+    await page.goto("/login");
+    await login(page, password);
+    const summary = page.getByRole("region", { name: "Turmas ativas" });
+    await expect(summary.getByRole("row", { name: /Francês/ })).toContainText(/11 de jan.*2027 - 13 de fev.*2028/);
+    await expect(summary.getByRole("row", { name: /Inglês/ })).toContainText(/12 de jan.*2027/);
+    await page.goto("/classes/9");
+    await expect(page.getByText("11/01/2027", { exact: true })).toBeVisible();
+    await expect(page.getByText("13/02/2028", { exact: true })).toBeVisible();
+  });
+});

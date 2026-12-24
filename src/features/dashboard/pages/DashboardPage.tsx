@@ -30,6 +30,7 @@ import {
   LeadMetricCard,
   MobileLeadInterestCard,
 } from "@/features/dashboard/components/LeadMetricCard";
+import { civilDate } from "@/features/dashboard/queries/classCalendar";
 import { useDashboardSummary } from "@/features/dashboard/queries/dashboardQueries";
 import { useSessionUser } from "@/shared/auth/useSessionUser";
 import { Button } from "@/shared/components/ui/button";
@@ -63,7 +64,8 @@ const lessonTypeLabel = {
 
 function formatDate(value?: string | null) {
   if (!value) return "-";
-  const date = new Date(value);
+  // ISO dates without a time represent a civil day, not midnight UTC.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? civilDate(value) : new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   return dateFormatter.format(date);
 }
