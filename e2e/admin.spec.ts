@@ -166,6 +166,8 @@ for (const path of ["/analytics/leads", "/orders"]) {
     await page.goto("/login");
     await login(page, password);
     await expect(page).toHaveURL("http://127.0.0.1:3200/");
+    // Stop dashboard queries before simulating expiry on the next navigation.
+    await page.goto("about:blank");
     refreshStatus = 400;
     await page.route("**/dashboard/**", route => route.fulfill({ status: 401 }));
     await page.goto(path);
@@ -178,6 +180,7 @@ test("falha temporária na renovação permite recuperar a sessão sem novo logi
   await page.goto("/login");
   await login(page, password);
   await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("about:blank");
   refreshStatus = 503;
   await page.goto("/students/active");
   await expect(page.getByText("Admin Teste").first()).toBeVisible();
