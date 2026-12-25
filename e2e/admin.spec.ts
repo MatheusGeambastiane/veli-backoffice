@@ -6,8 +6,17 @@ const password = "test-only-123";
 const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url");
 const access = `mock.${payload}.mock`;
 
+const expired = `mock.${Buffer.from(JSON.stringify({ exp: 1 })).toString("base64url")}.mock`;
+let loginAccess = access;
+let refreshStatus = 200;
+
 // NextAuth calls this endpoint server-side. Keep the real session and CSRF flow.
 const api = createServer(async (req, res) => {
+  if (req.method === "POST" && req.url === "/dashboard/auth/refresh/") {
+    res.writeHead(refreshStatus, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(refreshStatus === 200 ? { access: loginAccess } : { detail: "Refresh recusado" }));
+    return;
+  }
   if (req.method !== "POST" || req.url !== "/dashboard/auth/login/") {
     res.writeHead(404).end();
     return;
@@ -18,7 +27,7 @@ const api = createServer(async (req, res) => {
   const valid = input.email === email && input.password === password;
   res.writeHead(valid ? 200 : 401, { "Content-Type": "application/json" });
   res.end(JSON.stringify(valid
-    ? { access, refresh: "mock", role: "admin", full_name: "Admin Teste" }
+    ? { access: loginAccess, refresh: "mock", role: "admin", full_name: "Admin Teste" }
     : { detail: "Acesso recusado" }));
 });
 
@@ -145,3 +154,71 @@ for (const width of [390, 1440]) {
     await expect(button("segunda-feira, 1 de janeiro")).toHaveAttribute("aria-pressed", "true");
   });
 }
+
+test.afterEach(() => {
+  loginAccess = access;
+  refreshStatus = 200;
+});
+
+for (const path of ["/analytics/leads", "/orders"]) {
+  test(`renovação expirada em ${path} exige novo login`, async ({ page }) => {
+    loginAccess = expired;
+    await page.goto("/login");
+    await login(page, password);
+    await expect(page).toHaveURL("http://127.0.0.1:3200/");
+    // Stop dashboard queries before simulating expiry on the next navigation.
+    await page.goto("about:blank");
+    refreshStatus = 400;
+    await page.route("**/dashboard/**", route => route.fulfill({ status: 401 }));
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/login$/);
+  });
+}
+
+test("falha temporária na renovação permite recuperar a sessão sem novo login", async ({ page }) => {
+  loginAccess = expired;
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("about:blank");
+  refreshStatus = 503;
+  await page.goto("/students/active");
+  await expect(page.getByText("Admin Teste").first()).toBeVisible();
+  await expect(page).toHaveURL(/\/students\/active$/);
+  loginAccess = access;
+  refreshStatus = 200;
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Ana Teste" })).toBeVisible();
+});
+
+test("sessão expirada em tela aberta interrompe a consulta e volta ao login", async ({ page }) => {
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("/students/active");
+  await expect(page.getByRole("link", { name: "Ana Teste" })).toBeVisible();
+  let sent = false;
+  await page.route("**/api/auth/session", route => route.fulfill({ json: { error: "SessionExpired" } }));
+  await page.route("**/dashboard/subscriptions/active-students/**", route => {
+    sent = true;
+    return route.abort();
+  });
+  await page.getByLabel("Buscar aluno, turma ou pedido").fill("Inexistente");
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(sent).toBe(false);
+});
+
+test("403 na consulta de pedidos mantém a sessão válida", async ({ page }) => {
+  await page.route("**/dashboard/orders/**", route => route.fulfill({
+    status: 403, json: { detail: "Sem permissão para consultar pedidos." },
+  }));
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("/orders");
+  await expect(page.getByText("Erro ao carregar pedidos.")).toBeVisible();
+  await expect(page).toHaveURL(/\/orders$/);
+  await page.goto("/students/active");
+  await expect(page.getByRole("link", { name: "Ana Teste" })).toBeVisible();
+});
