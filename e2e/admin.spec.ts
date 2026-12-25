@@ -208,3 +208,17 @@ test("sessão expirada em tela aberta interrompe a consulta e volta ao login", a
   await expect(page).toHaveURL(/\/login$/);
   expect(sent).toBe(false);
 });
+
+test("403 na consulta de pedidos mantém a sessão válida", async ({ page }) => {
+  await page.route("**/dashboard/orders/**", route => route.fulfill({
+    status: 403, json: { detail: "Sem permissão para consultar pedidos." },
+  }));
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.goto("/orders");
+  await expect(page.getByText("Erro ao carregar pedidos.")).toBeVisible();
+  await expect(page).toHaveURL(/\/orders$/);
+  await page.goto("/students/active");
+  await expect(page.getByRole("link", { name: "Ana Teste" })).toBeVisible();
+});
