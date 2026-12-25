@@ -37,6 +37,10 @@ async function refreshAccessToken(token: JWT) {
       }
     );
 
+    // Django returns 400 for an expired refresh token. Keep network and 5xx failures retryable.
+    if ([400, 401, 403].includes(response.status)) {
+      return { ...token, accessToken: undefined, refreshToken: undefined, error: "SessionExpired" };
+    }
     if (!response.ok) {
       throw new Error("Refresh token failed");
     }
@@ -47,6 +51,7 @@ async function refreshAccessToken(token: JWT) {
 
     return {
       ...token,
+      error: undefined,
       accessToken,
       refreshToken: data.refresh ?? token.refreshToken,
       accessTokenExpires: payload.exp ? payload.exp * 1000 : undefined,
@@ -148,6 +153,7 @@ export const authOptions: NextAuthOptions = {
         return token;
       }
 
+      if (token.error === "SessionExpired") return token;
       return refreshAccessToken(token);
     },
     async session({ session, token }) {
@@ -155,7 +161,7 @@ export const authOptions: NextAuthOptions = {
         session.user.role = token.role as string | undefined;
         session.user.image = (token.profilePicUrl as string | null | undefined) ?? null;
       }
-      session.accessToken = token.accessToken as string | undefined;
+      session.accessToken = token.error ? undefined : token.accessToken;
       session.refreshToken = token.refreshToken as string | undefined;
       session.error = token.error as string | undefined;
       return session;

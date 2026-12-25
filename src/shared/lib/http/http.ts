@@ -37,6 +37,13 @@ async function getAccessToken() {
 
   const { getSession } = await import("next-auth/react");
   const session = await getSession();
+  if (session?.error === "SessionExpired") {
+    window.location.replace("/login");
+    throw new HttpError({ status: 401, message: "Sessão expirada" });
+  }
+  if (session?.error === "RefreshAccessTokenError") {
+    throw new HttpError({ status: 503, message: "Não foi possível renovar a sessão" });
+  }
   return session?.accessToken;
 }
 
@@ -45,7 +52,7 @@ export async function http<T>(path: string, options: HttpOptions = {}): Promise<
   const url = `${baseUrl}${path}`;
   const hasBody = typeof options.body !== "undefined";
   const isFormData = hasBody && options.body instanceof FormData;
-  const accessToken = await getAccessToken().catch(() => undefined);
+  const accessToken = await getAccessToken();
   const headers = new Headers(options.headers);
 
   if (!isFormData && !headers.has("Content-Type")) {
