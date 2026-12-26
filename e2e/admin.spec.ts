@@ -222,3 +222,59 @@ test("403 na consulta de pedidos mantém a sessão válida", async ({ page }) =>
   await page.goto("/students/active");
   await expect(page.getByRole("link", { name: "Ana Teste" })).toBeVisible();
 });
+
+test("Analytics mantém rótulos e totais visíveis nos rankings de Site e Aluno", async ({ page }) => {
+  const pages = [
+    { label: "/cursos/ingles/inscricao?utm_campaign=campanhadeconversaoinglesparaviagens", total: 1234567 },
+    { label: "/teste-de-nivel", total: 3456 },
+    { label: "/", total: 0 },
+  ];
+  const origins = [{ label: "instagram_stories_ingles_para_iniciantes_dezembro", total: 24680 }];
+  const lessons = [{ label: "Como pedir informações e se localizar em uma cidade desconhecida", total: 321 }];
+  const offers = [{ label: "Inglês para viagens internacionais • Plano anual", total: 12345 }];
+  const students = [{ label: "Estudante de exemplo com nome completo muito longo", total: 12 }];
+
+  await page.route("**/dashboard/analytics/?*", route => route.fulfill({ json: {
+    big_numbers: { total_accesses: 2000000, unique_sessions: 50, unique_users: 32,
+      offer_clicks: 10, conversion_rate: 2, average_duration_seconds: 45, errors: 0 },
+    histogram: [], errors: [], funnel: [],
+    placement_test: { started: 1, leads: 1, completed: 1, abandoned_after_lead: 0, converted: 1, recent_leads: [] },
+    top_pages: pages, top_lessons: lessons, top_offers: offers,
+    origins: origins.map(({ label, total }) => ({ origin: label, total })),
+    top_students: students.map(({ label, total }) => ({ name: label, total })),
+  } }));
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto("/login");
+  await login(page, password);
+  await expect(page).toHaveURL("http://127.0.0.1:3200/");
+  await page.getByRole("link", { name: "Analytics", exact: true }).click();
+
+  for (const source of ["Site", "Aluno"]) {
+    const student = source === "Aluno";
+    if (student) await page.getByRole("button", { name: source, exact: true }).click();
+    await expect(page.getByRole("heading", { name: student ? "Aulas mais visitadas" : "Origens de acesso" })).toBeVisible();
+    const items = [...pages, ...(student ? lessons : origins), ...offers, ...(student ? students : [])];
+    const labels = page.locator("main span[title]");
+    await expect(labels).toHaveText(items.map(item => item.label));
+    for (const width of [320, 375, 390, 414, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const rows = await labels.evaluateAll(nodes => nodes.map(label => {
+        const value = label.nextElementSibling!;
+        const left = label.getBoundingClientRect();
+        const right = value.getBoundingClientRect();
+        return {
+          total: value.textContent,
+          fits: left.left >= 0 && left.right <= right.left && right.right <= innerWidth &&
+            label.scrollWidth <= label.clientWidth && value.scrollWidth <= value.clientWidth &&
+            right.height <= parseFloat(getComputedStyle(value).lineHeight) + 1,
+        };
+      }));
+      expect.soft(rows, source + " " + width).toEqual(items.map(item => ({
+        total: item.total.toLocaleString("pt-BR"), fits: true,
+      })));
+      expect.soft(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth &&
+        document.documentElement.scrollWidth <= innerWidth), source + " " + width).toBe(true);
+    }
+  }
+});

@@ -47,9 +47,9 @@ function RankList({ items, empty = "Sem dados no período" }: { items: RankedIte
     <div className="space-y-4">
       {items.map((item) => (
         <div key={item.label}>
-          <div className="mb-1.5 flex items-center justify-between gap-4 text-sm">
-            <span className="truncate font-medium" title={item.label}>{item.label}</span>
-            <span className="tabular-nums text-muted-foreground">{number.format(item.total)}</span>
+          <div className="mb-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-sm sm:gap-4">
+            <span className="wrap-anywhere font-medium" title={item.label}>{item.label}</span>
+            <span className="text-right whitespace-nowrap tabular-nums text-muted-foreground">{number.format(item.total)}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary" style={{ width: `${(item.total / max) * 100}%` }} />
@@ -193,7 +193,7 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card><CardHeader><CardTitle className="text-base">Páginas mais visitadas</CardTitle></CardHeader><CardContent><RankList items={data.top_pages} /></CardContent></Card>
           <Card><CardHeader className="flex-row flex-wrap items-center justify-between gap-3"><CardTitle className="text-base">{source === "student" ? "Aulas mais visitadas" : "Origens de acesso"}</CardTitle><UtmBuilder key={source} source={source} /></CardHeader><CardContent><RankList items={source === "student" ? data.top_lessons : data.origins.map((item) => ({ label: item.origin, total: item.total }))} /></CardContent></Card>
           <Card><CardHeader><CardTitle className="text-base">{source === "student" ? "Ofertas mais visitadas" : "Ofertas visualizadas"}</CardTitle></CardHeader><CardContent><RankList items={data.top_offers} /></CardContent></Card>
