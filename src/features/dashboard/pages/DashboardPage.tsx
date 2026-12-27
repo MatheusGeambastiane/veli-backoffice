@@ -1,5 +1,6 @@
 "use client";
 
+import { civilDate } from "@/features/dashboard/queries/classCalendar";
 import { ClassCalendar } from "@/features/dashboard/components/ClassCalendar";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -63,7 +64,8 @@ const lessonTypeLabel = {
 
 function formatDate(value?: string | null) {
   if (!value) return "-";
-  const date = new Date(value);
+  // A vigência é uma data civil. Somente instantes como "Atualizado em" têm fuso.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? civilDate(value) : new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   return dateFormatter.format(date);
 }

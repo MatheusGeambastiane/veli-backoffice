@@ -278,3 +278,41 @@ test("Analytics mantém rótulos e totais visíveis nos rankings de Site e Aluno
     }
   }
 });
+
+test.describe("Vigência das turmas no dashboard", () => {
+  test.use({ timezoneId: "America/Bahia", viewport: { width: 1440, height: 900 } });
+
+  test("mantém as datas civis e converte apenas horários de eventos", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2024-01-02T01:30:00Z"));
+    const turma = {
+      student_class_id: 9, course_name: "Francês Iniciante", teacher_name: "Docente",
+      start_date: "2027-01-11", finish_date: "2028-02-13", time: "09:00", students_count: 3,
+    };
+    await page.route("**/dashboard/student-classes/summary/", route => route.fulfill({ json: {
+      students_by_active_class: [
+        turma,
+        { ...turma, student_class_id: 1, course_name: "Inglês Iniciante", start_date: "2027-01-12" },
+      ],
+      next_class: {
+        scheduled_datetime: "2027-01-12T01:30:00Z",
+        lesson: { name: "Revisão", lesson_type: "live" },
+        student_class: turma,
+      },
+    } }));
+    await page.route("**/dashboard/student-classes/?*", route =>
+      route.fulfill({ json: { results: [], count: 0, next: null } }));
+
+    await page.goto("/login");
+    await login(page, password);
+    await expect(page).toHaveURL("http://127.0.0.1:3200/");
+    await expect(page.getByText("Atualizado em 1 de jan. de 2024")).toBeVisible();
+    const list = page.getByRole("region", { name: "Turmas ativas" });
+    await expect(list.getByRole("row", { name: /Francês Iniciante/ })).toContainText(
+      "11 de jan. de 2027 - 13 de fev. de 2028",
+    );
+    await expect(list.getByRole("row", { name: /Inglês Iniciante/ })).toContainText(
+      "12 de jan. de 2027 - 13 de fev. de 2028",
+    );
+    await expect(page.getByText(/11 de jan\. de 2027.*22:30/)).toBeVisible();
+  });
+});
