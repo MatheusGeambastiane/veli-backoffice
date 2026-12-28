@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { HttpError } from "@/shared/lib/http/http";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -38,7 +38,7 @@ import type {
   OrderPayment,
   OrderStatus,
 } from "@/features/orders/types/order";
-import { Button } from "@/shared/components/ui/button";
+import { Button, buttonVariants } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui/card";
 import { cn } from "@/shared/lib/utils";
@@ -421,6 +421,7 @@ export function OrderDetailsPage({ orderId }: OrderDetailsPageProps) {
           <ChosenClassCard order={data} />
           <OfferCard order={data} />
           <GatewayCard order={data} gatewayPayments={gatewayPayments} />
+          {data.billing_subscription && <SubscriptionManagementCard key={data.id} order={data} />}
         </div>
       </div>
 
@@ -441,6 +442,100 @@ export function OrderDetailsPage({ orderId }: OrderDetailsPageProps) {
         />
       )}
     </section>
+  );
+}
+
+function SubscriptionManagementCard({ order }: { order: OrderDetail }) {
+  const [copyMessage, setCopyMessage] = useState("");
+  const [managementLink, setManagementLink] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const [isGeneratingLink, setIsGeneratingLink] = useState(false);
+  const receipts = useQuery({
+    queryKey: ["subscription-receipts", order.id],
+    queryFn: () => ordersApi.subscriptionReceipts(String(order.id)),
+  });
+  const subscription = order.billing_subscription;
+
+  async function generateManagementLink() {
+    setIsGeneratingLink(true);
+    setLinkError("");
+    setManagementLink("");
+    setCopyMessage("");
+    try {
+      const result = await ordersApi.subscriptionManagementLink(String(order.id));
+      setManagementLink(result.url);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        const details = error.details;
+        const code = typeof details === "object" && details !== null && "code" in details
+          && typeof details.code === "string" ? details.code : `HTTP ${error.status}`;
+        setLinkError(`${code}: ${error.message}`);
+      } else {
+        setLinkError("Não foi possível gerar o link. Tente novamente.");
+      }
+    } finally {
+      setIsGeneratingLink(false);
+    }
+  }
+
+  async function copyManagementLink() {
+    try {
+      await navigator.clipboard.writeText(managementLink);
+      setCopyMessage("Link copiado. Compartilhe apenas com o aluno.");
+    } catch {
+      setCopyMessage("Não foi possível copiar. Selecione o link abaixo.");
+    }
+  }
+
+  return (
+    <SectionCard icon={ReceiptText} title="Gerenciar assinatura" subtitle="Recibos e troca de cartão pelo aluno">
+      {(subscription?.card_change_status === "needs_review" || subscription?.gateway === "abacatepay" && subscription.card_change_status === "pending") && (
+        <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800">
+          Há uma troca de cartão anterior em aberto. Concilie a operação no gateway antes de compartilhar outro link.
+        </p>
+      )}
+      {subscription && ["active", "past_due"].includes(subscription.status) && subscription.card_change_status !== "needs_review" && !(subscription.gateway === "abacatepay" && subscription.card_change_status === "pending") && subscription.billing_method === "credit_card" &&
+        ["stripe", "abacatepay"].includes(subscription.gateway) && (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              {subscription.gateway === "abacatepay"
+                ? "Gere o link direto do portal AbacatePay e compartilhe com o aluno. O acesso exige um código enviado ao e-mail dele. No portal, ele pode ver pagamentos, trocar o cartão, cancelar a assinatura e pedir reembolso automático. Uma cobrança vencida será tentada imediatamente ao trocar o cartão."
+                : subscription.status === "past_due"
+                  ? "O aluno informa o novo cartão e tenta pagar a fatura pendente na página segura do gateway."
+                  : "O aluno informa o novo cartão em uma página segura do gateway."}
+            </p>
+            <Button type="button" variant="outline" onClick={generateManagementLink} disabled={isGeneratingLink}>
+              {isGeneratingLink && <Loader2 className="h-4 w-4 animate-spin" />}
+              {subscription.gateway === "abacatepay" ? "Gerar link do portal AbacatePay" : "Gerar link para trocar cartão"}
+            </Button>
+            {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
+            {managementLink && (
+              <div className="space-y-2">
+                <input aria-label="Link de gerenciamento da assinatura" className="w-full rounded-md border border-border bg-background p-2 text-xs" readOnly value={managementLink} onFocus={(event) => event.target.select()} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={copyManagementLink}>Copiar link</Button>
+                  <a className={buttonVariants({ variant: "outline" })} href={managementLink} target="_blank" rel="noopener noreferrer">
+                    {subscription.gateway === "abacatepay" ? "Abrir portal" : "Abrir página de cartão"} <ExternalLink className="h-4 w-4" />
+                  </a>
+                </div>
+              </div>
+            )}
+            {copyMessage && <p role="status" className="text-xs text-muted-foreground">{copyMessage}</p>}
+          </div>
+        )}
+      <div className="space-y-2">
+        <p className="font-medium">Recibos</p>
+        {receipts.isLoading && <p className="text-sm text-muted-foreground">Carregando recibos...</p>}
+        {receipts.isError && <p className="text-sm text-destructive">Não foi possível consultar os recibos.</p>}
+        {receipts.data?.length === 0 && <p className="text-sm text-muted-foreground">Nenhum pagamento confirmado.</p>}
+        {receipts.data?.map((item) => (
+          <div key={item.charge_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2 text-sm">
+            <span>{item.cycle_number ? `Mensalidade ${item.cycle_number}` : "Pagamento inicial"} · {item.paid_at ? formatDateTime(item.paid_at) : "Data indisponível"} · {currencyFormatter.format(Number(item.amount))}</span>
+            {item.receipt_url ? <a href={item.receipt_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">Ver recibo</a> : <span className="text-muted-foreground">Indisponível</span>}
+          </div>
+        ))}
+      </div>
+    </SectionCard>
   );
 }
 

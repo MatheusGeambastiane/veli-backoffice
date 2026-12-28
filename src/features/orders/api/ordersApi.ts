@@ -8,6 +8,19 @@ import type {
 } from "@/features/orders/types/order";
 
 export const ordersApi = {
+  subscriptionManagementLink: (id: string) => httpClient.post<{
+    gateway: string;
+    destination: "customer_portal" | "checkout";
+    url: string;
+  }>(`/dashboard/orders/${id}/subscription-management-link/`, {}),
+  subscriptionReceipts: (id: string) => httpClient.get<Array<{
+    charge_id: number;
+    cycle_number: number | null;
+    amount: string;
+    paid_at: string | null;
+    gateway: string;
+    receipt_url: string | null;
+  }>>(`/dashboard/orders/${id}/subscription-receipts/`),
   checkoutGateways: () => httpClient.get<string[]>("/dashboard/orders/checkout-gateways/"),
   createCheckout: (payload: {
     request_id: string;

@@ -134,6 +134,7 @@ export type OrderInvoice = {
 
 export type OrderBillingSubscription = {
   id: number;
+  card_change_status?: string | null;
   gateway: string;
   gateway_customer_id: string | null;
   gateway_subscription_id: string | null;
